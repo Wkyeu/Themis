@@ -1,0 +1,73 @@
+// Shared by the student and staff views.
+export const STATES = {
+  available:              { short: "Free",             long: "Free",                     icon: "✓" },
+  occupied:               { short: "In use",           long: "In use",                   icon: "●" },
+  potentially_unattended: { short: "Unattended?",      long: "Belongings only — possibly unattended", icon: "!" },
+  under_verification:     { short: "Staff checking",   long: "Staff are checking this seat", icon: "…" },
+  stale:                  { short: "No feed",          long: "Camera feed offline — state unknown", icon: "?" },
+};
+
+export const SOURCE_BADGE = { Live: "LIVE", Replay: "REPLAY", Simulated: "SIM", Manual: "MANUAL" };
+
+export const ACCESS = {
+  near_lift:              "Near lift",
+  near_entrance:          "Near entrance",
+  step_free_route:        "Step-free route",
+  near_accessible_toilet: "Near accessible toilet",
+  near_water:             "Near water refill",
+};
+
+export const displayState = (seat) => (seat.stale ? "stale" : seat.state);
+
+export function fmtDuration(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+export function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// Live updates: server-sent events, falling back to polling if SSE fails.
+export function subscribe(onSnapshot, onStatus) {
+  let es, pollTimer, closed = false;
+  const poll = async () => {
+    try {
+      const r = await fetch("/api/seats", { cache: "no-store" });
+      if (r.ok) { onSnapshot(await r.json()); onStatus("polling"); }
+      else onStatus("offline");
+    } catch { onStatus("offline"); }
+  };
+  const startPolling = () => {
+    if (pollTimer) return;
+    poll();
+    pollTimer = setInterval(poll, 3000);
+  };
+  if ("EventSource" in window) {
+    es = new EventSource("/api/stream");
+    es.onmessage = (e) => {
+      onStatus("live");
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      onSnapshot(JSON.parse(e.data));
+    };
+    es.onerror = () => { if (!closed) { onStatus("reconnecting"); startPolling(); } };
+  } else startPolling();
+  return () => { closed = true; es?.close(); clearInterval(pollTimer); };
+}
+
+// Clock offset so "time in state" uses server time even if the phone's clock is off.
+export function makeClock() {
+  let offset = 0;
+  return {
+    sync(serverTime) { offset = serverTime - Date.now() / 1000; },
+    now() { return Date.now() / 1000 + offset; },
+  };
+}
+
+export const storage = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};

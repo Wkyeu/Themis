@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Themis — Free seats</title>
+  <meta name="description" content="Live seat map that tells occupied seats apart from seats only holding belongings.">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Themis <small>free seats</small></h1>
+    <div id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  </header>
+  <main>
+    <p class="summary" id="summary" aria-live="polite">Loading seats…</p>
+
+    <section aria-labelledby="needs-h">
+      <h2 id="needs-h">What matters to you?</h2>
+      <div class="chips" id="needs" role="group" aria-label="Accessibility needs"></div>
+      <p class="fine">Saved only on this phone. Nothing about you is sent anywhere.</p>
+    </section>
+
+    <div class="tabs" id="tabs" role="tablist" aria-label="Zones"></div>
+    <div class="map" id="map" aria-label="Seat map"></div>
+    <div class="legend" id="legend"></div>
+
+    <section aria-labelledby="best-h">
+      <h2 id="best-h">Best free seats for you</h2>
+      <ul class="list" id="best"></ul>
+    </section>
+
+    <section aria-labelledby="all-h">
+      <h2 id="all-h">All seats in this zone</h2>
+      <ul class="list" id="all"></ul>
+    </section>
+
+    <p class="notice">
+      <b>How to read this.</b> Every seat shows where its state comes from:
+      <b>LIVE</b> = camera in the prototype study zone right now,
+      <b>REPLAY</b> = recorded test clip run through the same detector,
+      <b>SIM</b> = simulated filler seat (not detected),
+      <b>MANUAL</b> = no camera, reports only.
+      “Possibly unattended” is a prompt for staff to check, never a verdict against anyone.
+      Themis runs in a small prototype study zone with consenting participants; it is not deployed in a library.
+    </p>
+  </main>
+
+  <dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-body" id="sheet-body"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

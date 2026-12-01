@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Themis Staff</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Themis <small>staff</small></h1>
+    <div id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  </header>
+  <main>
+    <section id="login" hidden>
+      <h2>Staff sign-in</h2>
+      <form id="login-form" class="row">
+        <label class="sr-only" for="pass">Staff passcode</label>
+        <input id="pass" type="password" placeholder="Staff passcode" autocomplete="current-password" required>
+        <button class="btn primary">Sign in</button>
+      </form>
+      <p class="fine" id="login-err"></p>
+    </section>
+
+    <section id="app" hidden>
+      <p class="notice">A flag means <b>belongings with nobody detected</b> for a while. Please check in person.
+        Never remove belongings because of a flag alone; staff decide.</p>
+
+      <h2>Needs checking <span id="flag-count" class="fine"></span></h2>
+      <ul class="list" id="flagged"></ul>
+
+      <h2>All seats</h2>
+      <ul class="list" id="seats"></ul>
+
+      <h2>Recent changes</h2>
+      <div class="scroll-x"><table class="log"><thead>
+        <tr><th>Time</th><th>Seat</th><th>From</th><th>To</th><th>Reason</th><th>Source</th></tr>
+      </thead><tbody id="log"></tbody></table></div>
+      <p class="row"><a class="btn" href="/api/log.csv" download="themis-state-log.csv">Download state log (CSV)</a>
+        <button class="btn" id="signout">Sign out</button></p>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="/static/staff.js"></script>
+</body>
+</html>
