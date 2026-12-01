@@ -1,0 +1,4 @@
+# Laptop detector (Python 3.12 recommended for PyTorch wheels)
+ultralytics>=8.3
+opencv-python>=4.9
+numpy
