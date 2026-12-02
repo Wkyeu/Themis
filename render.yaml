@@ -1,0 +1,21 @@
+# Render blueprint: New > Blueprint > pick this repo.
+# Free plan sleeps after ~15 min idle (the laptop's posts keep it awake while
+# the detector runs) and its disk is ephemeral: the SQLite log resets on each
+# deploy, so download /api/log.csv after sessions you want to keep.
+services:
+  - type: web
+    name: themis
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: THEMIS_INGEST_TOKEN
+        generateValue: true
+      - key: THEMIS_STAFF_PASSCODE
+        sync: false
+      - key: THEMIS_SIMULATE
+        value: "0"
