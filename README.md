@@ -1,1 +1,93 @@
-Problem Statement: Library seat hogging
+# Themis
+
+**For students who can't afford to circle library floors looking for a seat.** Themis uses camera detection to tell seats with a person apart from seats that only hold belongings, and shows a live, accessibility-aware seat map.
+
+Built for ILMUcode: Jom Bina in one week, for one real user: Mr. Wong, a friend on crutches. Proven in a **small prototype study zone with consenting friends**. Themis is not deployed in a library.
+
+## How it works
+
+```
+camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings?  (laptop, frames never leave)
+                                         │  POST /api/ingest (booleans only)
+                                         ▼
+                 FastAPI: state engine (4 states, timers) + SQLite state log
+                    ├─ /        student map: free seats, accessibility filter, source labels
+                    └─ /staff   staff: flagged seats → verify → confirm / release
+```
+
+| State | Meaning |
+|---|---|
+| **Free** (available) | Nobody and nothing on the seat |
+| **In use** (occupied) | A person is using it |
+| **Unattended?** (potentially unattended) | Belongings, no person, for `T_away`. A prompt for staff, **never a verdict** |
+| **Staff checking** (under verification) | Staff picked up the flag; only staff release returns it to Free |
+
+Timers: `T_sit` 10 s, `T_away` 20 min, `T_clear` 2 min, smoothing window 2 s. `--time-scale 60` makes 20 min play as 20 s in demos. The smoothing window is not scaled, because it absorbs detector noise. Rules and the full transition table are in [`engine/state_engine.py`](engine/state_engine.py).
+
+Every seat shows its data source on the map without clicking: **LIVE**, **REPLAY** (recorded clip through the same pipeline), **SIM** (simulated filler, never presented as detected) or **MANUAL**.
+
+## Project layout
+
+```
+backend/    FastAPI server: API, SQLite state log, simulated filler seats
+cv/         computer vision on the laptop: YOLO detector, seat matching, runner, calibration, fake feed
+engine/     four-state seat engine + smoothing (shared by backend and cv)
+frontend/   student page (index.html) and staff page (staff.html), plain HTML/JS
+zones/      seat layouts: map positions, camera outlines, accessibility flags
+videos/     recorded scenario clips (gitignored: they show people)
+eval/       hand labels + scoring script for the scenario suite
+tests/      pytest suite
+```
+
+## Quick start
+
+```bash
+# server + tests (any Python ≥3.11)
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+.venv/bin/uvicorn backend.main:app --reload          # http://localhost:8000  and  /staff (passcode: staff)
+
+# no camera yet? scripted feed, shown as SIM on the map
+.venv/bin/python -m cv.fake_feed --api http://localhost:8000
+# optional simulated second floor
+THEMIS_SIMULATE=1 .venv/bin/uvicorn backend.main:app --reload
+```
+
+### Detector (laptop)
+Use **Python 3.12** for PyTorch wheels. On WSL2 the webcam isn't reachable, so run live mode from Windows Python. Replay and local modes work anywhere.
+
+```bash
+pip install -r requirements-cv.txt
+python -m cv.calibrate --source 0                  # draw seat polygons, saved to zones/proto.json
+python -m cv.run --mode live   --source 0 --api https://<your-app> --token <INGEST_TOKEN>
+python -m cv.run --mode replay --source videos/s3_take1.mp4 --time-scale 60 --api ... --token ... --loop
+python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --show
+```
+
+### Deploy (Render free tier)
+Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`render.yaml`). Set `THEMIS_STAFF_PASSCODE`. Copy the generated `THEMIS_INGEST_TOKEN` to the laptop. The free disk is ephemeral, so download `/api/log.csv` after sessions you want to keep.
+
+## Testing
+
+1. **Engine unit tests:** `pytest`. They cover smoothing, each timer firing just after its threshold, a returning owner, staff verify/confirm/release, `time_scale`, and the HTTP loop end to end.
+2. **Scenario suite:** record scenarios 1–9 into `videos/` (gitignored). Hand-label the expected timelines in `eval/labels.csv`, run each clip with `--mode local --out eval/runs/<clip>.csv`, then run `python eval/score.py`. Tune on Day 1 takes and score on fresh Day 5 takes.
+3. **Results** *(fill in on Day 5)*:
+
+| Metric | Target | Result |
+|---|---|---|
+| State accuracy per seat | ≥ 90% | – |
+| Wrong flags (occupied seat flagged) | 0 | – |
+| Missed flags (bags, laptops) | 0 | – |
+| Latency, event to student map | ≤ 5 s | – |
+
+Known limitations: stationery only (pens, a pencil case) is often below the detector's reach (scenario 8). Students can use **Ask staff to check this seat**, which goes into the same state model. Staff standing at a flagged seat can count as a person returning.
+
+## Privacy and ethics
+- Only consenting friends are filmed, in a space we're allowed to use. No strangers.
+- No face recognition, no identity and no tracking. The detector answers only "person present" and "belongings present" per seat.
+- **No images leave the laptop.** Only per-seat booleans and timestamps go to the server, and clips are never committed.
+- Humans decide. There is no automatic eviction, and belongings are never treated as proof of misuse.
+- Accessibility preferences stay in the browser (localStorage), with no accounts and no health data stored.
+
+## Future work (out of scope this week)
+Real library CCTV integration (with permission), booking/reservations, a native app, hardware sensors.
