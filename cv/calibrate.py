@@ -1,0 +1,93 @@
+"""Draw seat polygons on one camera frame and save them into the zone JSON.
+
+  python -m cv.calibrate --source 0 --zone zones/proto.json
+  python -m cv.calibrate --source videos/s1_take1.mp4 --at 2
+
+Controls (in the window):
+  left click  add a corner (4 corners per seat: chair plus the desk area in front)
+  n           finish this seat and move to the next one
+  u           undo last corner        r  restart this seat
+  s           save and quit           q  quit without saving
+
+Seats are filled in the order they appear in the zone file. The frame is
+shown on screen only and never saved.
+"""
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--source", required=True)
+    ap.add_argument("--zone", default="zones/proto.json")
+    ap.add_argument("--at", type=float, default=0.0, help="seconds into the clip to grab the frame")
+    args = ap.parse_args(argv)
+
+    src = int(args.source) if args.source.isdigit() else args.source
+    cap = cv2.VideoCapture(src)
+    if args.at and not isinstance(src, int):
+        cap.set(cv2.CAP_PROP_POS_MSEC, args.at * 1000)
+    for _ in range(5 if isinstance(src, int) else 1):  # cameras need a few frames to settle
+        ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise SystemExit(f"could not read a frame from {args.source}")
+
+    path = Path(args.zone)
+    zone = json.loads(path.read_text(encoding="utf-8"))
+    seats = [s for s in zone["seats"] if s.get("source", "Live") in ("Live", "Replay")]
+    polys = {s["id"]: [] for s in seats}
+    idx, cur = 0, []
+
+    def on_mouse(ev, x, y, *_):
+        if ev == cv2.EVENT_LBUTTONDOWN and idx < len(seats):
+            cur.append([x, y])
+
+    win = "Themis calibrate (not saved)"
+    cv2.namedWindow(win)
+    cv2.setMouseCallback(win, on_mouse)
+    while True:
+        vis = frame.copy()
+        for sid, pts in polys.items():
+            if pts:
+                cv2.polylines(vis, [np.array(pts, np.int32)], True, (55, 160, 40), 2)
+                cv2.putText(vis, sid, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (55, 160, 40), 2)
+        for p in cur:
+            cv2.circle(vis, tuple(p), 4, (0, 160, 230), -1)
+        if len(cur) > 1:
+            cv2.polylines(vis, [np.array(cur, np.int32)], False, (0, 160, 230), 2)
+        msg = f"Seat {seats[idx]['id']}: click corners, n=next" if idx < len(seats) else "All seats done: s=save"
+        cv2.putText(vis, msg + "  u=undo r=reset s=save q=quit", (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+        cv2.imshow(win, vis)
+        k = cv2.waitKey(30) & 0xFF
+        if k == ord("u") and cur:
+            cur.pop()
+        elif k == ord("r"):
+            cur.clear()
+        elif k == ord("n") and idx < len(seats) and len(cur) >= 3:
+            polys[seats[idx]["id"]] = list(cur)
+            cur.clear()
+            idx += 1
+        elif k == ord("s"):
+            break
+        elif k == ord("q"):
+            cv2.destroyAllWindows()
+            print("quit without saving")
+            return
+    cv2.destroyAllWindows()
+
+    h, w = frame.shape[:2]
+    zone["camera"] = {"width": w, "height": h}
+    for s in zone["seats"]:
+        if polys.get(s["id"]):
+            s["polygon"] = polys[s["id"]]
+    path.write_text(json.dumps(zone, indent=2) + "\n", encoding="utf-8")
+    print(f"saved {sum(1 for p in polys.values() if p)} seat polygons to {path} (frame {w}x{h})")
+
+
+if __name__ == "__main__":
+    main()

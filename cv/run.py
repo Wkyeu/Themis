@@ -1,0 +1,177 @@
+"""Run the detector on a camera or a recorded clip.
+
+Modes
+  live    camera -> smoothed per-seat facts -> POST /api/ingest (source "Live")
+  replay  clip played at real speed -> same pipeline -> POST (source "Replay")
+  local   clip processed as fast as possible, engine run locally, per-second
+          states written to CSV for eval/score.py. Nothing is sent anywhere.
+
+Privacy: frames stay in memory on this laptop. Only per-seat booleans are
+posted. --show opens a local preview window; nothing is written to disk.
+
+Examples
+  python -m cv.run --mode live   --source 0 --api https://themis.example.com --token $THEMIS_INGEST_TOKEN
+  python -m cv.run --mode replay --source videos/s3_take1.mp4 --time-scale 60 --api http://localhost:8000 --token dev-token --loop
+  python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --out eval/runs/s3_take1.csv
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import sys
+import time
+from pathlib import Path
+
+import cv2
+
+from engine import EngineConfig, SeatEngine, Smoother
+from .client import post
+from .detect import Detector
+from .seats import assign, load_zone, seat_regions
+
+STATE_BGR = {
+    "available": (55, 160, 40), "occupied": (130, 120, 110),
+    "potentially_unattended": (0, 160, 230), "under_verification": (220, 80, 140),
+}
+
+
+def parse_source(s: str):
+    return int(s) if s.isdigit() else s
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mode", choices=["live", "replay", "local"], required=True)
+    ap.add_argument("--source", required=True, help="camera index (0) or video file")
+    ap.add_argument("--zone", default="zones/proto.json")
+    ap.add_argument("--api", default=os.environ.get("THEMIS_API", "http://localhost:8000"))
+    ap.add_argument("--token", default=os.environ.get("THEMIS_INGEST_TOKEN", "dev-token"))
+    ap.add_argument("--time-scale", type=float, default=1.0)
+    ap.add_argument("--det-fps", type=float, default=5.0, help="frames per second to run detection on")
+    ap.add_argument("--smooth", type=float, default=2.0, help="smoothing window, seconds")
+    ap.add_argument("--post-every", type=float, default=0.5, help="seconds between posts")
+    ap.add_argument("--model", default="yolo11n.pt")
+    ap.add_argument("--imgsz", type=int, default=640)
+    ap.add_argument("--person-conf", type=float, default=0.40)
+    ap.add_argument("--belongings-conf", type=float, default=0.25)
+    ap.add_argument("--person-overlap", type=float, default=0.25)
+    ap.add_argument("--out", help="local mode: CSV of per-second engine states")
+    ap.add_argument("--loop", action="store_true", help="replay mode: restart the clip at the end")
+    ap.add_argument("--show", action="store_true", help="local preview window (never saved)")
+    args = ap.parse_args(argv)
+
+    if args.mode == "live" and not str(args.source).isdigit():
+        ap.error("live mode expects a camera index; use --mode replay for files")
+    if args.mode != "live" and not Path(args.source).exists():
+        ap.error(f"no such clip: {args.source}")
+
+    zone = load_zone(args.zone)
+    det = Detector(args.model, args.imgsz, person_conf=args.person_conf, belongings_conf=args.belongings_conf)
+    cap = cv2.VideoCapture(parse_source(args.source))
+    if not cap.isOpened():
+        sys.exit(f"cannot open source {args.source}")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    regions = seat_regions(zone, (w, h))
+    if not regions:
+        sys.exit("zone has no camera seats with polygons; run cv/calibrate.py first")
+    print(f"[run] {args.mode} {args.source} {w}x{h}@{fps:.1f} seats={[r.id for r in regions]} time_scale={args.time_scale}")
+
+    smooth = {r.id: (Smoother(args.smooth), Smoother(args.smooth)) for r in regions}
+    engines = {r.id: SeatEngine(r.id, EngineConfig(time_scale=args.time_scale)) for r in regions}
+    source_label = "Live" if args.mode == "live" else "Replay"
+    stride = max(1, round(fps / args.det_fps)) if args.mode != "live" else 1
+    min_gap = 1.0 / args.det_fps
+
+    out_rows, next_sample = [], 0.0
+    frame_idx, last_post, last_det = 0, 0.0, 0.0
+    wall_start = time.time()
+    facts_now = {r.id: (False, False) for r in regions}
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                if args.mode == "replay" and args.loop:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    frame_idx, wall_start = 0, time.time() - 0  # restart pacing
+                    continue
+                break
+            frame_idx += 1
+            video_t = frame_idx / fps
+
+            if args.mode == "live":
+                t = time.time()
+                if t - last_det < min_gap:
+                    continue
+                last_det = t
+            elif args.mode == "replay":
+                if frame_idx % stride:
+                    continue
+                ahead = video_t - (time.time() - wall_start)
+                if ahead > 0:
+                    time.sleep(ahead)  # play at real speed so server timers see real time
+                t = time.time()
+            else:
+                if frame_idx % stride:
+                    continue
+                t = video_t
+
+            raw = assign(regions, det(frame), args.person_overlap)
+            for sid, (p, b) in raw.items():
+                sp, sb = smooth[sid]
+                facts_now[sid] = (sp.update(t, p), sb.update(t, b))
+
+            if args.mode == "local":
+                for sid, (p, b) in facts_now.items():
+                    tr = engines[sid].step(t, p, b)
+                    if tr:
+                        print(f"  t={t:7.1f}s  {sid}: {tr.old} -> {tr.new} ({tr.reason})")
+                while t >= next_sample:
+                    for sid, e in engines.items():
+                        p, b = facts_now[sid]
+                        out_rows.append({"t": round(next_sample, 1), "seat_id": sid, "state": e.state,
+                                         "person": int(p), "belongings": int(b)})
+                    next_sample += 1.0
+            elif t - last_post >= args.post_every:
+                last_post = t
+                payload = {"source": source_label, "time_scale": args.time_scale,
+                           "seats": [{"seat_id": s, "person": p, "belongings": b} for s, (p, b) in facts_now.items()]}
+                res = post(args.api, args.token, payload)
+                for tr in (res or {}).get("transitions", []):
+                    print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
+                for e in engines.values():  # keep a local mirror for the preview window
+                    e.step(t, *facts_now[e.seat_id])
+
+            if args.show:
+                vis = frame.copy()
+                for r in regions:
+                    col = STATE_BGR.get(engines[r.id].state, (200, 200, 200))
+                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 2)
+                    p, b = facts_now[r.id]
+                    x, y = r.poly[0].astype(int)
+                    cv2.putText(vis, f"{r.id} P{int(p)} B{int(b)}", (int(x) + 4, int(y) + 18),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
+                cv2.imshow("Themis preview (not saved)", vis)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        cap.release()
+        if args.show:
+            cv2.destroyAllWindows()
+
+    if args.mode == "local":
+        out = Path(args.out or f"eval/runs/{Path(args.source).stem}.csv")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", newline="") as f:
+            wr = csv.DictWriter(f, fieldnames=["t", "seat_id", "state", "person", "belongings"])
+            wr.writeheader()
+            wr.writerows(out_rows)
+        print(f"[run] wrote {len(out_rows)} samples to {out}")
+
+
+if __name__ == "__main__":
+    main()
