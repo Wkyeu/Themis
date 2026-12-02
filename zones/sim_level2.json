@@ -1,0 +1,30 @@
+{
+  "id": "sim2",
+  "name": "Level 2 quiet area (simulated)",
+  "floor": "Level 2",
+  "simulated": true,
+  "note": "Filler seats driven by api/simulate.py. Always labelled Simulated; never presented as detected. Loaded only when THEMIS_SIMULATE=1.",
+  "map": {
+    "width": 400,
+    "height": 260,
+    "tables": [
+      { "x": 40, "y": 60, "w": 140, "h": 50, "label": "Table B" },
+      { "x": 220, "y": 60, "w": 140, "h": 50, "label": "Table C" },
+      { "x": 40, "y": 170, "w": 140, "h": 50, "label": "Table D" }
+    ],
+    "landmarks": [
+      { "type": "lift", "label": "Lift", "x": 380, "y": 240 },
+      { "type": "water", "label": "Water refill", "x": 300, "y": 200 }
+    ]
+  },
+  "seats": [
+    { "id": "S1", "label": "B1", "source": "Simulated", "map": { "x": 75, "y": 40 },  "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": true } },
+    { "id": "S2", "label": "B2", "source": "Simulated", "map": { "x": 145, "y": 40 }, "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": true } },
+    { "id": "S3", "label": "C1", "source": "Simulated", "map": { "x": 255, "y": 40 }, "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": true, "step_free_route": true } },
+    { "id": "S4", "label": "C2", "source": "Simulated", "map": { "x": 325, "y": 40 }, "access": { "near_lift": true, "near_entrance": false, "near_accessible_toilet": false, "near_water": true, "step_free_route": true } },
+    { "id": "S5", "label": "B3", "source": "Simulated", "map": { "x": 75, "y": 130 }, "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": true } },
+    { "id": "S6", "label": "B4", "source": "Simulated", "map": { "x": 145, "y": 130 },"access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": true } },
+    { "id": "S7", "label": "D1", "source": "Simulated", "map": { "x": 75, "y": 240 }, "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": false } },
+    { "id": "S8", "label": "D2", "source": "Simulated", "map": { "x": 145, "y": 240 },"access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": false } }
+  ]
+}

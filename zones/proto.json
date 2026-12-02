@@ -1,0 +1,45 @@
+{
+  "id": "proto",
+  "name": "Prototype study zone",
+  "floor": "Level 1",
+  "note": "Consenting friends only. Polygons are camera pixel coordinates; run detector/calibrate.py to set them for your camera position.",
+  "map": {
+    "width": 400,
+    "height": 260,
+    "tables": [
+      { "x": 60, "y": 95, "w": 280, "h": 70, "label": "Table A" }
+    ],
+    "landmarks": [
+      { "type": "lift", "label": "Lift", "x": 20, "y": 20 },
+      { "type": "entrance", "label": "Entrance", "x": 200, "y": 245 },
+      { "type": "toilet", "label": "Accessible toilet", "x": 380, "y": 20 },
+      { "type": "water", "label": "Water refill", "x": 380, "y": 245 }
+    ]
+  },
+  "seats": [
+    {
+      "id": "P1", "label": "P1", "source": "Live",
+      "map": { "x": 110, "y": 65 },
+      "polygon": [[60, 200], [300, 200], [300, 470], [60, 470]],
+      "access": { "near_lift": true, "near_entrance": false, "near_accessible_toilet": false, "near_water": false, "step_free_route": true }
+    },
+    {
+      "id": "P2", "label": "P2", "source": "Live",
+      "map": { "x": 290, "y": 65 },
+      "polygon": [[340, 200], [600, 200], [600, 470], [340, 470]],
+      "access": { "near_lift": false, "near_entrance": false, "near_accessible_toilet": true, "near_water": false, "step_free_route": true }
+    },
+    {
+      "id": "P3", "label": "P3", "source": "Live",
+      "map": { "x": 110, "y": 195 },
+      "polygon": [[640, 200], [900, 200], [900, 470], [640, 470]],
+      "access": { "near_lift": false, "near_entrance": true, "near_accessible_toilet": false, "near_water": false, "step_free_route": true }
+    },
+    {
+      "id": "P4", "label": "P4", "source": "Live",
+      "map": { "x": 290, "y": 195 },
+      "polygon": [[940, 200], [1220, 200], [1220, 470], [940, 470]],
+      "access": { "near_lift": false, "near_entrance": true, "near_accessible_toilet": false, "near_water": true, "step_free_route": false }
+    }
+  ]
+}

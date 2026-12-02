@@ -1,0 +1,236 @@
+"""Themis API: holds current seat states, serves the student and staff views.
+
+Run locally:  uvicorn backend.main:app --reload
+Env:
+  THEMIS_INGEST_TOKEN    shared secret the laptop detector sends (required in production)
+  THEMIS_STAFF_PASSCODE  passcode for the staff view (required in production)
+  THEMIS_SIMULATE        "1" to add clearly-labelled simulated filler seats
+  THEMIS_DB              SQLite path (default themis.db)
+"""
+from __future__ import annotations
+
+import asyncio
+import csv
+import hmac
+import io
+import logging
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .db import StateLog
+from .hub import Hub
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "frontend"
+log = logging.getLogger("themis")
+
+INGEST_TOKEN = os.environ.get("THEMIS_INGEST_TOKEN", "dev-token")
+STAFF_PASSCODE = os.environ.get("THEMIS_STAFF_PASSCODE", "staff")
+REPORT_COOLDOWN_S = 60.0
+
+
+def clock() -> float:
+    """Indirection so tests can control time."""
+    return time.time()
+
+
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").lower() in ("1", "true", "yes")
+
+
+def build_hub() -> Hub:
+    hub = Hub(
+        zones_dir=Path(os.environ.get("THEMIS_ZONES", ROOT / "zones")),
+        log=StateLog(os.environ.get("THEMIS_DB", str(ROOT / "themis.db"))),
+        simulate=_flag("THEMIS_SIMULATE"),
+    )
+    hub.load(clock())
+    return hub
+
+
+async def _ticker(app: FastAPI):
+    while True:
+        await asyncio.sleep(1.0)
+        hub: Hub = app.state.hub
+        now = clock()
+        if hub.tick(now):
+            hub.broadcast(now)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if "THEMIS_INGEST_TOKEN" not in os.environ or "THEMIS_STAFF_PASSCODE" not in os.environ:
+        log.warning("Using development ingest token / staff passcode. Set THEMIS_INGEST_TOKEN and THEMIS_STAFF_PASSCODE before deploying.")
+    app.state.hub = build_hub()
+    app.state.report_times = {}
+    task = asyncio.create_task(_ticker(app))
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Themis", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=WEB), name="static")
+
+
+def hub_of(request: Request) -> Hub:
+    return request.app.state.hub
+
+
+def _check(secret: str | None, expected: str) -> bool:
+    return bool(secret) and hmac.compare_digest(secret.encode(), expected.encode())
+
+
+# ---- pages ---------------------------------------------------------------
+
+@app.get("/", include_in_schema=False)
+def student_page():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/staff", include_in_schema=False)
+def staff_page():
+    return FileResponse(WEB / "staff.html")
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
+
+
+# ---- public read API -------------------------------------------------------
+
+@app.get("/api/seats")
+def seats(request: Request):
+    return hub_of(request).snapshot(clock())
+
+
+@app.get("/api/stream")
+async def stream(request: Request):
+    """Server-sent events: a full snapshot now, then one on every change."""
+    hub = hub_of(request)
+    q: asyncio.Queue = asyncio.Queue(maxsize=5)
+    hub.subscribers.add(q)
+
+    async def gen():
+        import json
+        try:
+            yield f"data: {json.dumps(hub.snapshot(clock()))}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=15)
+                    yield f"data: {msg}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            hub.subscribers.discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/log")
+def state_log(request: Request, limit: int = 200, seat_id: str | None = None):
+    return hub_of(request).log.recent(min(max(limit, 1), 5000), seat_id)
+
+
+@app.get("/api/log.csv", response_class=PlainTextResponse)
+def state_log_csv(request: Request):
+    rows = hub_of(request).log.all()
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=["id", "seat_id", "old_state", "new_state", "ts", "reason", "source"])
+    w.writeheader()
+    w.writerows(rows)
+    return PlainTextResponse(buf.getvalue(), media_type="text/csv")
+
+
+# ---- detector ingest (laptop -> server) ------------------------------------
+
+class SeatFacts(BaseModel):
+    seat_id: str
+    person: bool
+    belongings: bool
+
+
+class Ingest(BaseModel):
+    source: Literal["Live", "Replay", "Simulated"]  # Simulated = scripted dev feed, labelled as such
+    time_scale: float = Field(1.0, ge=1.0, le=600.0)
+    seats: list[SeatFacts]
+
+
+@app.post("/api/ingest")
+def ingest(body: Ingest, request: Request, authorization: str | None = Header(None)):
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if not _check(token, INGEST_TOKEN):
+        raise HTTPException(401, "bad ingest token")
+    hub = hub_of(request)
+    now = clock()
+    was_stale = {s.id for s in hub.seats.values() if s.stale}
+    trs, unknown = hub.ingest(now, body.source, body.time_scale, [s.model_dump() for s in body.seats])
+    now_stale = {s.id for s in hub.seats.values() if s.stale}
+    if trs or was_stale != now_stale:
+        hub.broadcast(now)
+    return {"server_time": now, "transitions": [t.__dict__ for t in trs], "unknown_seats": unknown}
+
+
+# ---- staff -----------------------------------------------------------------
+
+def _require_staff(passcode: str | None):
+    if not _check(passcode, STAFF_PASSCODE):
+        raise HTTPException(401, "wrong staff passcode")
+
+
+@app.post("/api/staff/login")
+def staff_login(x_staff_passcode: str | None = Header(None)):
+    _require_staff(x_staff_passcode)
+    return {"ok": True}
+
+
+@app.get("/api/staff/seats")
+def staff_seats(request: Request, x_staff_passcode: str | None = Header(None)):
+    _require_staff(x_staff_passcode)
+    return hub_of(request).snapshot(clock(), staff=True)
+
+
+@app.post("/api/staff/{seat_id}/{action}")
+def staff_action(seat_id: str, action: Literal["verify", "confirm", "release"], request: Request,
+                 x_staff_passcode: str | None = Header(None)):
+    _require_staff(x_staff_passcode)
+    return _apply(request, seat_id, action)
+
+
+# ---- student report ----------------------------------------------------------
+
+@app.post("/api/seats/{seat_id}/report")
+def report(seat_id: str, request: Request):
+    ip = request.client.host if request.client else "?"
+    key = (ip, seat_id)
+    now = clock()
+    last = request.app.state.report_times.get(key)
+    if last and now - last < REPORT_COOLDOWN_S:
+        raise HTTPException(429, "you reported this seat a moment ago; staff have been notified")
+    result = _apply(request, seat_id, "report")
+    request.app.state.report_times[key] = now
+    return result
+
+
+def _apply(request: Request, seat_id: str, action: str):
+    hub = hub_of(request)
+    if seat_id not in hub.seats:
+        raise HTTPException(404, "unknown seat")
+    now = clock()
+    try:
+        tr = hub.action(now, seat_id, action)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    hub.broadcast(now)
+    return {"transition": tr.__dict__}

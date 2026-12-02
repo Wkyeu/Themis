@@ -1,0 +1,150 @@
+"""In-memory seat registry: one SeatEngine per seat, plus change broadcasting.
+
+Seat metadata comes from zones/*.json. Current state lives in memory (the
+engines); every transition is appended to the SQLite state log.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from engine import EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
+from .db import StateLog
+from .simulate import Simulator
+
+CAMERA_SOURCES = ("Live", "Replay")
+STALE_AFTER_S = 10.0
+
+
+@dataclass
+class Seat:
+    id: str
+    label: str
+    zone: str
+    floor: str
+    map: dict
+    access: dict
+    kind: str                 # "camera" | "simulated" | "manual"
+    engine: SeatEngine
+    source: str               # Live | Replay | Simulated | Manual
+    last_update: float | None = None
+    stale: bool = False
+
+
+@dataclass
+class Hub:
+    zones_dir: Path
+    log: StateLog
+    simulate: bool = False
+    sim_time_scale: float = 60.0
+    zones: list[dict] = field(default_factory=list)
+    seats: dict[str, Seat] = field(default_factory=dict)
+    subscribers: set[asyncio.Queue] = field(default_factory=set)
+    sim: Simulator | None = None
+
+    def load(self, now: float) -> None:
+        for path in sorted(Path(self.zones_dir).glob("*.json")):
+            z = json.loads(path.read_text(encoding="utf-8"))
+            if z.get("simulated") and not self.simulate:
+                continue
+            self.zones.append({k: z.get(k) for k in ("id", "name", "floor", "map", "simulated")})
+            for s in z["seats"]:
+                declared = s.get("source", "Live")
+                kind = {"Simulated": "simulated", "Manual": "manual"}.get(declared, "camera")
+                cfg = EngineConfig(time_scale=self.sim_time_scale if kind == "simulated" else 1.0)
+                eng = SeatEngine(s["id"], cfg)
+                eng.step(now, False, False)
+                self.seats[s["id"]] = Seat(
+                    id=s["id"], label=s.get("label", s["id"]), zone=z["id"], floor=z.get("floor", ""),
+                    map=s.get("map", {}), access=s.get("access", {}), kind=kind, engine=eng,
+                    source=declared, stale=(kind == "camera"),
+                )
+        if self.simulate:
+            sim_ids = [s.id for s in self.seats.values() if s.kind == "simulated"]
+            self.sim = Simulator(sim_ids, now)
+
+    # ---- snapshots --------------------------------------------------------
+    def snapshot(self, now: float, staff: bool = False) -> dict:
+        seats = []
+        for s in self.seats.values():
+            d = {
+                "id": s.id, "label": s.label, "zone": s.zone, "floor": s.floor,
+                "map": s.map, "access": s.access, "source": s.source, "stale": s.stale,
+                "state": s.engine.state, "state_since": s.engine.state_since,
+                "last_update": s.last_update,
+            }
+            if staff:
+                d["person"] = s.engine.person
+                d["belongings"] = s.engine.belongings
+            seats.append(d)
+        return {"server_time": now, "zones": self.zones, "seats": seats}
+
+    # ---- inputs -------------------------------------------------------------
+    def ingest(self, now: float, source: str, time_scale: float, items: list[dict]) -> tuple[list[Transition], list[str]]:
+        out, unknown = [], []
+        for it in items:
+            seat = self.seats.get(it["seat_id"])
+            if seat is None or seat.kind != "camera":
+                unknown.append(it["seat_id"])
+                continue
+            seat.source = source
+            seat.engine.config.time_scale = time_scale
+            seat.last_update = now
+            seat.stale = False
+            tr = seat.engine.step(now, it["person"], it["belongings"])
+            if tr:
+                self._record(tr, seat)
+                out.append(tr)
+        return out, unknown
+
+    def action(self, now: float, seat_id: str, action: str) -> Transition:
+        seat = self.seats[seat_id]
+        if action == "report" and seat.kind == "camera" and seat.stale:
+            raise ValueError("this seat's camera feed is offline; reports need a live or replay feed")
+        tr = seat.engine.action(now, action)
+        self._record(tr, seat)
+        if action == "release" and self.sim:
+            self.sim.released(seat_id, now)
+        return tr
+
+    def tick(self, now: float) -> bool:
+        """Called about once a second. Returns True if anything visible changed."""
+        changed = False
+        for s in self.seats.values():
+            if s.kind == "camera" and not s.stale and s.last_update and now - s.last_update > STALE_AFTER_S:
+                s.stale = True
+                changed = True
+        if self.sim:
+            for sid, (p, b) in self.sim.facts(now).items():
+                seat = self.seats[sid]
+                seat.last_update = now
+                tr = seat.engine.step(now, p, b)
+                if tr:
+                    self._record(tr, seat)
+                    changed = True
+        for s in self.seats.values():
+            if s.kind == "manual":
+                tr = s.engine.step(now, False, s.engine.belongings)
+                if tr:
+                    self._record(tr, s)
+                    changed = True
+        return changed
+
+    def _record(self, tr: Transition, seat: Seat) -> None:
+        self.log.add(tr.seat_id, tr.old, tr.new, tr.t, tr.reason, seat.source)
+
+    # ---- broadcasting -------------------------------------------------------
+    def broadcast(self, now: float) -> None:
+        msg = json.dumps(self.snapshot(now))
+        for q in list(self.subscribers):
+            if q.full():
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            q.put_nowait(msg)
+
+    def flagged_count(self) -> int:
+        return sum(1 for s in self.seats.values() if s.engine.state in (UNATTENDED, VERIFYING))
