@@ -10,8 +10,9 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from engine import EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
+from engine import AVAILABLE, EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
 from .db import StateLog
+from .replay import DemoReplay
 from .simulate import Simulator
 
 CAMERA_SOURCES = ("Live", "Replay")
@@ -30,6 +31,7 @@ class Seat:
     engine: SeatEngine
     source: str               # Live | Replay | Simulated | Manual
     last_update: float | None = None
+    ingest_last: float | None = None  # last time a laptop sent facts for this seat
     stale: bool = False
 
 
@@ -43,6 +45,7 @@ class Hub:
     seats: dict[str, Seat] = field(default_factory=dict)
     subscribers: set[asyncio.Queue] = field(default_factory=set)
     sim: Simulator | None = None
+    demo: DemoReplay | None = None
 
     def load(self, now: float) -> None:
         for path in sorted(Path(self.zones_dir).glob("*.json")):
@@ -92,6 +95,7 @@ class Hub:
             seat.source = source
             seat.engine.config.time_scale = time_scale
             seat.last_update = now
+            seat.ingest_last = now
             seat.stale = False
             tr = seat.engine.step(now, it["person"], it["belongings"])
             if tr:
@@ -113,7 +117,13 @@ class Hub:
         """Called about once a second. Returns True if anything visible changed."""
         changed = False
         for s in self.seats.values():
-            if s.kind == "camera" and not s.stale and s.last_update and now - s.last_update > STALE_AFTER_S:
+            if s.kind != "camera":
+                continue
+            if s.ingest_last is not None and now - s.ingest_last <= STALE_AFTER_S:
+                continue  # a laptop is feeding this seat; it always takes priority
+            if self.demo and s.id in self.demo.seats:
+                changed |= self._play_demo(s, now)
+            elif not s.stale and s.last_update and now - s.last_update > STALE_AFTER_S:
                 s.stale = True
                 changed = True
         if self.sim:
@@ -130,6 +140,26 @@ class Hub:
                 if tr:
                     self._record(tr, s)
                     changed = True
+        return changed
+
+    def _play_demo(self, s: Seat, now: float) -> bool:
+        changed = s.stale or s.source != "Replay"
+        restarted, (p, b) = self.demo.facts(s.id, now)
+        s.source = "Replay"
+        s.stale = False
+        s.last_update = now
+        if restarted:
+            old, cfg = s.engine.state, s.engine.config
+            s.engine = SeatEngine(s.id, cfg)
+            s.engine.step(now, False, False)
+            if old != AVAILABLE:
+                self._record(Transition(s.id, old, AVAILABLE, now, "replay restart"), s)
+                changed = True
+        s.engine.config.time_scale = self.demo.time_scale
+        tr = s.engine.step(now, p, b)
+        if tr:
+            self._record(tr, s)
+            changed = True
         return changed
 
     def _record(self, tr: Transition, seat: Seat) -> None:

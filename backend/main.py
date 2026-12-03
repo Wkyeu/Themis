@@ -5,6 +5,8 @@ Env:
   THEMIS_INGEST_TOKEN    shared secret the laptop detector sends (required in production)
   THEMIS_STAFF_PASSCODE  passcode for the staff view (required in production)
   THEMIS_SIMULATE        "1" to add clearly-labelled simulated filler seats
+  THEMIS_DEMO_REPLAY     recordings/<clip>.csv: loop real detector output when no laptop is sending
+  THEMIS_DEMO_TIME_SCALE time scale for that loop (default 60); THEMIS_DEMO_HOLD seconds to hold the end (default 30)
   THEMIS_DB              SQLite path (default themis.db)
 """
 from __future__ import annotations
@@ -27,10 +29,11 @@ from pydantic import BaseModel, Field
 
 from .db import StateLog
 from .hub import Hub
+from .replay import DemoReplay
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "frontend"
-log = logging.getLogger("themis")
+log = logging.getLogger("uvicorn.error")  # shows up in uvicorn/Render logs
 
 INGEST_TOKEN = os.environ.get("THEMIS_INGEST_TOKEN", "dev-token")
 STAFF_PASSCODE = os.environ.get("THEMIS_STAFF_PASSCODE", "staff")
@@ -53,6 +56,21 @@ def build_hub() -> Hub:
         simulate=_flag("THEMIS_SIMULATE"),
     )
     hub.load(clock())
+    demo = os.environ.get("THEMIS_DEMO_REPLAY")
+    if demo:
+        path = Path(demo) if Path(demo).is_absolute() else ROOT / demo
+        if not path.exists():
+            log.warning("THEMIS_DEMO_REPLAY file not found: %s (demo replay off)", path)
+        else:
+            hub.demo = DemoReplay(path, clock(),
+                                  time_scale=float(os.environ.get("THEMIS_DEMO_TIME_SCALE", "60")),
+                                  hold=float(os.environ.get("THEMIS_DEMO_HOLD", "30")))
+            unknown = [s for s in hub.demo.seats if s not in hub.seats or hub.seats[s].kind != "camera"]
+            for s in unknown:
+                del hub.demo.seats[s]
+            if unknown:
+                log.warning("demo replay ignores seats not in the camera zone: %s", unknown)
+            log.info("demo replay on: %s (%d s loop) for %s", path.name, hub.demo.period, sorted(hub.demo.seats))
     return hub
 
 
@@ -67,7 +85,11 @@ async def _ticker(app: FastAPI):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if "THEMIS_INGEST_TOKEN" not in os.environ or "THEMIS_STAFF_PASSCODE" not in os.environ:
+    missing = [k for k in ("THEMIS_INGEST_TOKEN", "THEMIS_STAFF_PASSCODE") if not os.environ.get(k)]
+    if missing and os.environ.get("RENDER"):
+        # Never run publicly with the development secrets from the README.
+        raise RuntimeError(f"Set {', '.join(missing)} in the Render dashboard before deploying.")
+    if missing:
         log.warning("Using development ingest token / staff passcode. Set THEMIS_INGEST_TOKEN and THEMIS_STAFF_PASSCODE before deploying.")
     app.state.hub = build_hub()
     app.state.report_times = {}
