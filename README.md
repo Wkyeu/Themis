@@ -71,7 +71,21 @@ Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`re
 
 1. **Engine unit tests:** `pytest`. They cover smoothing, each timer firing just after its threshold, a returning owner, staff verify/confirm/release, `time_scale`, and the HTTP loop end to end.
 2. **Scenario suite:** record scenarios 1–9 into `videos/` (gitignored). Hand-label the expected timelines in `eval/labels.csv`, run each clip with `--mode local --out eval/runs/<clip>.csv`, then run `python eval/score.py`. Tune on Day 1 takes and score on fresh Day 5 takes.
-3. **Results** *(fill in on Day 5)*:
+3. **Day 1 scenario check:** one seat, Day 1 tuning takes, judged by watching `--show` and the printed state changes. These are not the final numbers.
+
+| # | Scenario | Result |
+|---|---|---|
+| 1 | All chairs empty | ✅ Stays Free |
+| 2 | Two people sit down | ⏸ Not yet tested (single-desk setup) |
+| 3 | Belongings left, owner walks away | ✅ Flagged Unattended? after `T_away` |
+| 4 | Leaves without belongings | ✅ Free after `T_clear` |
+| 5 | Owner returns | ✅ Back to In use |
+| 6 | Sits still, head down, laptop | ✅ Stays In use |
+| 7 | Partly hidden behind another person | ⏸ Not yet tested (single-desk setup) |
+| 8 | Only stationery left (pens, pencil case) | ⚠️ **Limitation:** not detected, so the seat is not flagged |
+| 9 | Dimmed lights / glare | ✅ Same as scenario 3 |
+
+4. **Final results** *(Day 5, fresh takes, scored with `eval/score.py`)*:
 
 | Metric | Target | Result |
 |---|---|---|
@@ -80,7 +94,10 @@ Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`re
 | Missed flags (bags, laptops) | 0 | – |
 | Latency, event to student map | ≤ 5 s | – |
 
-Known limitations: stationery only (pens, a pencil case) is often below the detector's reach (scenario 8). Students can use **Ask staff to check this seat**, which goes into the same state model. Staff standing at a flagged seat can count as a person returning.
+Known limitations:
+- **Stationery isn't detected (confirmed in scenario 8).** The pretrained model has no class for pens or pencil cases, so a seat held only by stationery looks Free. As a fallback, students can tap **Ask staff to check this seat**, which goes into the same state model. A fix would need custom training, which is out of scope this week.
+- Staff standing at a flagged seat can count as a person returning.
+- Scenarios 2 and 7 (two seats, a neighbour partly hiding someone) are untested until there's a second desk.
 
 ## Privacy and ethics
 - Only consenting friends are filmed, in a space we're allowed to use. No strangers.
