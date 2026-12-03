@@ -20,6 +20,7 @@ import argparse
 import csv
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -49,6 +50,32 @@ STATE_BGR = {
     "available": (55, 160, 40), "occupied": (130, 120, 110),
     "potentially_unattended": (0, 160, 230), "under_verification": (220, 80, 140),
 }
+
+
+class Poster:
+    """Sends the latest payload on a background thread. If the network is
+    slow, older unsent payloads are replaced: only current facts matter."""
+
+    def __init__(self, api: str, token: str):
+        self.api, self.token = api, token
+        self._cv = threading.Condition()
+        self._pending: dict | None = None
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def submit(self, payload: dict) -> None:
+        with self._cv:
+            self._pending = payload
+            self._cv.notify()
+
+    def _loop(self):
+        while True:
+            with self._cv:
+                while self._pending is None:
+                    self._cv.wait()
+                payload, self._pending = self._pending, None
+            res = post(self.api, self.token, payload)
+            for tr in (res or {}).get("transitions", []):
+                print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
 
 
 def parse_source(s: str):
@@ -104,14 +131,30 @@ def main(argv=None):
     frame_idx, last_post, last_det = 0, 0.0, 0.0
     wall_start = time.time()
     facts_now = {r.id: (False, False) for r in regions}
+    poster = Poster(args.api, args.token) if args.mode != "local" else None
+    stats = {"n": 0, "det_s": 0.0, "skipped": 0, "since": time.time()}
 
     try:
         while True:
-            ok, frame = cap.read()
+            if args.mode == "replay":
+                # Stay in sync with the wall clock: if detection is slower than
+                # real time, skip frames (grab() avoids converting them).
+                target = int((time.time() - wall_start) * fps)
+                ended = False
+                while frame_idx < target - 1:
+                    if not cap.grab():
+                        ended = True
+                        break
+                    frame_idx += 1
+                    stats["skipped"] += 1
+                ok, frame = (False, None) if ended else cap.read()
+            else:
+                ok, frame = cap.read()
             if not ok:
                 if args.mode == "replay" and args.loop:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    frame_idx, wall_start = 0, time.time() - 0  # restart pacing
+                    frame_idx, wall_start = 0, time.time()  # restart pacing
+                    print("[run] clip restarted (--loop)")
                     continue
                 break
             frame_idx += 1
@@ -123,18 +166,31 @@ def main(argv=None):
                     continue
                 last_det = t
             elif args.mode == "replay":
-                if frame_idx % stride:
-                    continue
                 ahead = video_t - (time.time() - wall_start)
                 if ahead > 0:
                     time.sleep(ahead)  # play at real speed so server timers see real time
                 t = time.time()
+                if t - last_det < min_gap:
+                    continue
+                last_det = t
             else:
                 if frame_idx % stride:
                     continue
                 t = video_t
 
+            t0 = time.time()
             dets = det(frame)
+            stats["n"] += 1
+            stats["det_s"] += time.time() - t0
+            if time.time() - stats["since"] >= 5:
+                span = time.time() - stats["since"]
+                msg = f"[run] {stats['n'] / span:.1f} detections/s, {1000 * stats['det_s'] / max(stats['n'], 1):.0f} ms each"
+                if args.mode == "replay":
+                    msg += f", clip at {video_t:.0f}s"
+                    if stats["skipped"]:
+                        msg += f", skipped {stats['skipped']} frames to keep real time"
+                print(msg)
+                stats.update(n=0, det_s=0.0, skipped=0, since=time.time())
             raw = assign(regions, dets, args.person_overlap)
             for sid, (p, b) in raw.items():
                 sp, sb = smooth[sid]
@@ -155,9 +211,7 @@ def main(argv=None):
                 last_post = t
                 payload = {"source": source_label, "time_scale": args.time_scale,
                            "seats": [{"seat_id": s, "person": p, "belongings": b} for s, (p, b) in facts_now.items()]}
-                res = post(args.api, args.token, payload)
-                for tr in (res or {}).get("transitions", []):
-                    print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
+                poster.submit(payload)  # sent in the background; never blocks the video
                 for e in engines.values():  # keep a local mirror for the preview window
                     e.step(t, *facts_now[e.seat_id])
 
