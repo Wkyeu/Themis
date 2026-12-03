@@ -25,6 +25,8 @@ def main(argv=None):
     ap.add_argument("--source", required=True)
     ap.add_argument("--zone", default="zones/proto.json")
     ap.add_argument("--at", type=float, default=0.0, help="seconds into the clip to grab the frame")
+    ap.add_argument("--max-width", type=int, default=1280, help="shrink the window to fit this width")
+    ap.add_argument("--max-height", type=int, default=720, help="shrink the window to fit this height")
     args = ap.parse_args(argv)
 
     src = int(args.source) if args.source.isdigit() else args.source
@@ -43,9 +45,16 @@ def main(argv=None):
     polys = {s["id"]: [] for s in seats}
     idx, cur = 0, []
 
+    # Display is scaled to fit the screen; points are stored in full-resolution
+    # video pixels so they match what the detector sees.
+    fh, fw = frame.shape[:2]
+    scale = min(1.0, args.max_width / fw, args.max_height / fh)
+    thick = max(2, round(2 / scale))
+    font = 0.7 / scale
+
     def on_mouse(ev, x, y, *_):
         if ev == cv2.EVENT_LBUTTONDOWN and idx < len(seats):
-            cur.append([x, y])
+            cur.append([round(x / scale), round(y / scale)])
 
     win = "Themis calibrate (not saved)"
     cv2.namedWindow(win)
@@ -54,14 +63,17 @@ def main(argv=None):
         vis = frame.copy()
         for sid, pts in polys.items():
             if pts:
-                cv2.polylines(vis, [np.array(pts, np.int32)], True, (55, 160, 40), 2)
-                cv2.putText(vis, sid, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (55, 160, 40), 2)
+                cv2.polylines(vis, [np.array(pts, np.int32)], True, (55, 160, 40), thick)
+                cv2.putText(vis, sid, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, font, (55, 160, 40), thick)
         for p in cur:
-            cv2.circle(vis, tuple(p), 4, (0, 160, 230), -1)
+            cv2.circle(vis, tuple(p), round(5 / scale), (0, 160, 230), -1)
         if len(cur) > 1:
-            cv2.polylines(vis, [np.array(cur, np.int32)], False, (0, 160, 230), 2)
+            cv2.polylines(vis, [np.array(cur, np.int32)], False, (0, 160, 230), thick)
         msg = f"Seat {seats[idx]['id']}: click corners, n=next" if idx < len(seats) else "All seats done: s=save"
-        cv2.putText(vis, msg + "  u=undo r=reset s=save q=quit", (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+        cv2.putText(vis, msg + "  u=undo r=reset s=save q=quit", (10, round(28 / scale)),
+                    cv2.FONT_HERSHEY_SIMPLEX, font * 0.85, (255, 255, 255), thick)
+        if scale < 1.0:
+            vis = cv2.resize(vis, (round(fw * scale), round(fh * scale)), interpolation=cv2.INTER_AREA)
         cv2.imshow(win, vis)
         k = cv2.waitKey(30) & 0xFF
         if k == ord("u") and cur:
@@ -73,6 +85,10 @@ def main(argv=None):
             cur.clear()
             idx += 1
         elif k == ord("s"):
+            # Pressing s straight after clicking corners (without n) keeps that seat too.
+            if idx < len(seats) and len(cur) >= 3:
+                polys[seats[idx]["id"]] = list(cur)
+                cur.clear()
             break
         elif k == ord("q"):
             cv2.destroyAllWindows()
@@ -80,13 +96,21 @@ def main(argv=None):
             return
     cv2.destroyAllWindows()
 
-    h, w = frame.shape[:2]
-    zone["camera"] = {"width": w, "height": h}
+    done = {sid: p for sid, p in polys.items() if p}
+    if not done:
+        print("nothing saved: no seat had 3+ corners. Click the corners, then press n or s.")
+        return
+    zone["camera"] = {"width": fw, "height": fh}
     for s in zone["seats"]:
-        if polys.get(s["id"]):
-            s["polygon"] = polys[s["id"]]
+        if s["id"] in done:
+            s["polygon"] = done[s["id"]]
     path.write_text(json.dumps(zone, indent=2) + "\n", encoding="utf-8")
-    print(f"saved {sum(1 for p in polys.values() if p)} seat polygons to {path} (frame {w}x{h})")
+    print(f"saved to {path} (frame {fw}x{fh}):")
+    for sid, p in done.items():
+        print(f"  {sid}: {p}")
+    skipped = [s["id"] for s in seats if s["id"] not in done]
+    if skipped:
+        print(f"  not drawn (kept old outline): {skipped}")
 
 
 if __name__ == "__main__":
