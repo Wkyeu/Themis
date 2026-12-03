@@ -8,7 +8,8 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    # --proxy-headers: see each visitor's real address behind Render's proxy
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
     healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION
@@ -17,5 +18,10 @@ services:
         generateValue: true
       - key: THEMIS_STAFF_PASSCODE
         sync: false
+      # Always-on demo: a simulated Level 2 (labelled SIM) plus a loop of real
+      # detector output for the camera seats (labelled REPLAY) whenever the
+      # laptop isn't sending. A live laptop feed always takes over.
       - key: THEMIS_SIMULATE
-        value: "0"
+        value: "1"
+      - key: THEMIS_DEMO_REPLAY
+        value: recordings/s3_take1.csv

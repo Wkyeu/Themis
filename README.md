@@ -35,6 +35,7 @@ engine/     four-state seat engine + smoothing (shared by backend and cv)
 frontend/   student page (index.html) and staff page (staff.html), plain HTML/JS
 zones/      seat layouts: map positions, camera outlines, accessibility flags
 videos/     recorded scenario clips (gitignored: they show people)
+recordings/ per-second detector facts from those clips (yes/no only) for the always-on demo
 eval/       hand labels + scoring script for the scenario suite
 tests/      pytest suite
 ```
@@ -49,8 +50,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 # no camera yet? scripted feed, shown as SIM on the map
 .venv/bin/python -m cv.fake_feed --api http://localhost:8000
-# optional simulated second floor
-THEMIS_SIMULATE=1 .venv/bin/uvicorn backend.main:app --reload
+# always-on demo: simulated Level 2 (SIM) + looped real detector output (REPLAY)
+THEMIS_SIMULATE=1 THEMIS_DEMO_REPLAY=recordings/s3_take1.csv .venv/bin/uvicorn backend.main:app --reload
 ```
 
 ### Detector (laptop)
@@ -66,6 +67,12 @@ python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --sh
 
 ### Deploy (Render free tier)
 Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`render.yaml`). Set `THEMIS_STAFF_PASSCODE`. Copy the generated `THEMIS_INGEST_TOKEN` to the laptop. The free disk is ephemeral, so download `/api/log.csv` after sessions you want to keep.
+
+**Always-on demo.** Visitors see activity even when the laptop is off:
+- **REPLAY seats:** the server loops `recordings/s3_take1.csv`, the detector's per-second yes/no output from a real clip (no images). It plays at ×60, holds the end state for 30 s, then restarts; the restart is logged as `replay restart`. When the laptop sends live or replay data, it takes over within a second.
+- **SIM seats:** a separate "Level 2 quiet area (simulated)" zone.
+
+Both are configured in `render.yaml`. To refresh the recording, see [`recordings/README.md`](recordings/README.md).
 
 ## Testing
 
