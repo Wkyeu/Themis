@@ -30,6 +30,21 @@ from .client import post
 from .detect import Detector
 from .seats import assign, load_zone, seat_regions
 
+PERSON_BGR = (255, 160, 0)   # blue-ish
+ITEM_BGR = (0, 200, 255)     # yellow-orange
+STATE_TEXT = {"available": "Free", "occupied": "In use",
+              "potentially_unattended": "Unattended?", "under_verification": "Staff checking"}
+
+
+def label(img, text, xy, col, scale):
+    """Text on a filled background so it stays readable over any footage."""
+    (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+    x, y = xy
+    y = max(y, th + base + 4)
+    cv2.rectangle(img, (x, y - th - base - 4), (x + tw + 6, y), col, -1)
+    cv2.putText(img, text, (x + 3, y - base - 2), cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 2)
+
+
 STATE_BGR = {
     "available": (55, 160, 40), "occupied": (130, 120, 110),
     "potentially_unattended": (0, 160, 230), "under_verification": (220, 80, 140),
@@ -59,6 +74,7 @@ def main(argv=None):
     ap.add_argument("--out", help="local mode: CSV of per-second engine states")
     ap.add_argument("--loop", action="store_true", help="replay mode: restart the clip at the end")
     ap.add_argument("--show", action="store_true", help="local preview window (never saved)")
+    ap.add_argument("--no-boxes", action="store_true", help="--show without detection boxes")
     args = ap.parse_args(argv)
 
     if args.mode == "live" and not str(args.source).isdigit():
@@ -118,7 +134,8 @@ def main(argv=None):
                     continue
                 t = video_t
 
-            raw = assign(regions, det(frame), args.person_overlap)
+            dets = det(frame)
+            raw = assign(regions, dets, args.person_overlap)
             for sid, (p, b) in raw.items():
                 sp, sb = smooth[sid]
                 facts_now[sid] = (sp.update(t, p), sb.update(t, b))
@@ -146,13 +163,19 @@ def main(argv=None):
 
             if args.show:
                 vis = frame.copy()
+                if not args.no_boxes:
+                    for d in dets:
+                        col = PERSON_BGR if d.is_person else ITEM_BGR
+                        x1, y1, x2, y2 = (int(v) for v in d.xyxy)
+                        cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
+                        label(vis, f"{d.cls} {d.conf:.2f}", (x1, y1), col, 0.6)
                 for r in regions:
                     col = STATE_BGR.get(engines[r.id].state, (200, 200, 200))
-                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 3)
+                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 4)
                     p, b = facts_now[r.id]
-                    x, y = r.poly[0].astype(int)
-                    cv2.putText(vis, f"{r.id} P{int(p)} B{int(b)}", (int(x) + 4, int(y) + 18),
-                                cv2.FONT_HERSHEY_SIMPLEX, 1.0, col, 2)
+                    facts = ", ".join(n for n, v in (("person", p), ("belongings", b)) if v) or "empty"
+                    x, y = (int(v) for v in r.poly.min(axis=0))
+                    label(vis, f"{r.id}: {STATE_TEXT[engines[r.id].state]} ({facts})", (x, y), col, 0.9)
                 sc = min(1.0, 1280 / vis.shape[1], 720 / vis.shape[0])
                 if sc < 1.0:
                     vis = cv2.resize(vis, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
