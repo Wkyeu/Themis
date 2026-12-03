@@ -5,45 +5,126 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Themis — Free seats</title>
   <meta name="description" content="Live seat map that tells occupied seats apart from seats only holding belongings.">
+  <meta name="theme-color" content="#2f4fd8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Themis <small>free seats</small></h1>
-    <div id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/">
+        <span class="brand-mark" id="brand-mark"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">free seats</span>
+      </a>
+      <span id="conn" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
+      <a class="btn" href="/staff" id="staff-link"><span class="label-wide">Staff view</span></a>
+    </div>
   </header>
-  <main>
-    <p class="summary" id="summary" aria-live="polite">Loading seats…</p>
 
-    <section aria-labelledby="needs-h">
-      <h2 id="needs-h">What matters to you?</h2>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="hero-h">
+      <div class="hero-text">
+        <div class="eyebrow" id="hero-eyebrow">Library availability</div>
+        <h1 id="hero-h" aria-live="polite">Loading seats…</h1>
+        <p id="hero-sub">Find a spot that works for you. Seat availability updates automatically.</p>
+        <div class="hero-chips" id="hero-chips"></div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 460 300" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor">
+          <defs>
+            <pattern id="bp" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M20 0H0V20" stroke-width=".5" opacity=".25"/>
+            </pattern>
+            <linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff" stop-opacity="1"/></linearGradient>
+            <mask id="m"><rect width="460" height="300" fill="url(#fade)"/></mask>
+          </defs>
+          <g mask="url(#m)">
+            <rect width="460" height="300" fill="url(#bp)" stroke="none"/>
+            <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" letter-spacing="1.5" fill="currentColor" stroke="none">
+              <text x="70" y="36">THEMIS / FLOOR PLAN</text><text x="380" y="36">FIG. 01</text>
+              <text x="350" y="278">PROTOTYPE ZONE</text>
+            </g>
+            <rect x="70" y="48" width="360" height="200" stroke-width="1.5"/>
+            <path d="M50 48v200M44 48h12M44 248h12M70 262h360M70 256v12M430 256v12" stroke-width="1"/>
+            <path d="M90 85h50v-30M380 55v40h30M120 210v38M120 248h0" stroke-width="1.5"/>
+            <path d="M118 210a32 32 0 0 1 32 32" stroke-dasharray="3 3"/>
+            <rect x="180" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
+            <rect x="290" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
+            <g stroke-width="1.2">
+              <rect x="186" y="86" width="24" height="17" rx="4" fill="currentColor" fill-opacity=".25"/>
+              <rect x="218" y="86" width="24" height="17" rx="4"/>
+              <rect x="296" y="86" width="24" height="17" rx="4" fill="currentColor" fill-opacity=".25"/>
+              <rect x="328" y="86" width="24" height="17" rx="4"/>
+              <rect x="186" y="161" width="24" height="17" rx="4"/>
+              <rect x="218" y="161" width="24" height="17" rx="4"/>
+              <rect x="296" y="161" width="24" height="17" rx="4"/>
+              <rect x="328" y="161" width="24" height="17" rx="4"/>
+              <path d="m193 94.5 4 4 6-6M303 94.5l4 4 6-6" stroke-width="1.6"/>
+            </g>
+            <path d="M150 132h250M300 186h70" stroke-dasharray="4 4"/>
+            <circle cx="400" cy="150" r="13" stroke-width="1.4"/><path d="M400 144v12M394 150h12" stroke-width="1.4"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="needs-h">
+      <div class="card-head" style="margin-bottom:16px">
+        <span class="tile-ico" data-icon="person"></span>
+        <div class="grow">
+          <h2 class="card-title" id="needs-h">What matters to you?</h2>
+          <div class="card-sub">Pick the features you need.</div>
+        </div>
+      </div>
       <div class="chips" id="needs" role="group" aria-label="Accessibility needs"></div>
-      <p class="fine">Saved only on this phone. Nothing about you is sent anywhere.</p>
     </section>
 
-    <div class="tabs" id="tabs" role="tablist" aria-label="Zones"></div>
-    <div class="map" id="map" aria-label="Seat map"></div>
-    <div class="legend" id="legend"></div>
+    <div class="cols">
+      <section class="card" aria-labelledby="map-h">
+        <div class="card-head">
+          <span class="tile-ico" data-icon="map"></span>
+          <div class="grow">
+            <h2 class="card-title" id="map-h">Seat map</h2>
+            <div class="card-sub">Select a seat to see its details.</div>
+          </div>
+          <span class="pill-btn" id="floor-pill" hidden></span>
+        </div>
+        <div class="segmented" id="tabs" role="tablist" aria-label="Study zones"></div>
+        <div class="floor" id="map" aria-label="Seat map"></div>
+        <div class="legend">
+          <div class="eyebrow">Seat legend</div>
+          <div class="legend-grid" id="legend"></div>
+        </div>
+      </section>
 
-    <section aria-labelledby="best-h">
-      <h2 id="best-h">Best free seats for you</h2>
-      <ul class="list" id="best"></ul>
-    </section>
+      <div class="side">
+        <section class="card" aria-labelledby="best-h">
+          <div class="card-head">
+            <span class="tile-ico" data-icon="sparkles"></span>
+            <div class="grow">
+              <h2 class="card-title" id="best-h">Best free seats for you</h2>
+              <div class="card-sub">Across all study zones</div>
+            </div>
+          </div>
+          <ul class="list" id="best"></ul>
+        </section>
+        <div class="callout" id="walk-tip">
+          <span data-icon="info"></span>
+          <div><b>Before you walk over</b><p id="walk-tip-text">Check how long a seat has been free and look for a <b style="display:inline">LIVE</b> badge.</p></div>
+        </div>
+      </div>
+    </div>
 
     <section aria-labelledby="all-h">
-      <h2 id="all-h">All seats in this zone</h2>
-      <ul class="list" id="all"></ul>
+      <div class="section-head">
+        <div class="eyebrow">Seat directory</div>
+        <h2 id="all-h">All seats in this zone</h2>
+        <p id="all-sub"></p>
+      </div>
+      <div class="dir-grid" id="all"></div>
     </section>
-
-    <p class="notice">
-      <b>How to read this.</b> Every seat shows where its state comes from:
-      <b>LIVE</b> = camera in the prototype study zone right now,
-      <b>REPLAY</b> = recorded test clip run through the same detector,
-      <b>SIM</b> = simulated filler seat (not detected),
-      <b>MANUAL</b> = no camera, reports only.
-      “Possibly unattended” is a prompt for staff to check, never a verdict against anyone.
-      Themis runs in a small prototype study zone with consenting participants; it is not deployed in a library.
-    </p>
   </main>
 
   <dialog class="sheet" id="sheet" aria-labelledby="sheet-title">

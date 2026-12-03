@@ -1,10 +1,10 @@
 // Shared by the student and staff views.
 export const STATES = {
-  available:              { short: "Free",             long: "Free",                     icon: "✓" },
-  occupied:               { short: "In use",           long: "In use",                   icon: "●" },
-  potentially_unattended: { short: "Unattended?",      long: "Belongings only — possibly unattended", icon: "!" },
-  under_verification:     { short: "Staff checking",   long: "Staff are checking this seat", icon: "…" },
-  stale:                  { short: "No feed",          long: "Camera feed offline — state unknown", icon: "?" },
+  available:              { short: "Free",           long: "Free",                                  icon: "✓", desc: "Ready to take" },
+  occupied:               { short: "In use",         long: "In use",                                icon: "•", desc: "Someone is there" },
+  potentially_unattended: { short: "Unattended?",    long: "Belongings only — possibly unattended", icon: "!", desc: "Belongings flagged. Don't take yet." },
+  under_verification:     { short: "Staff checking", long: "Staff are checking this seat",          icon: "…", desc: "May be released soon" },
+  stale:                  { short: "No feed",        long: "Camera feed offline — state unknown",   icon: "?", desc: "Camera offline. Don't rely on it." },
 };
 
 export const SOURCE_BADGE = { Live: "LIVE", Replay: "REPLAY", Simulated: "SIM", Manual: "MANUAL" };
@@ -46,7 +46,8 @@ export function subscribe(onSnapshot, onStatus) {
     poll();
     pollTimer = setInterval(poll, 3000);
   };
-  if ("EventSource" in window) {
+  // ?poll in the URL forces polling (for networks or tools that break streaming).
+  if ("EventSource" in window && !new URLSearchParams(location.search).has("poll")) {
     es = new EventSource("/api/stream");
     es.onmessage = (e) => {
       onStatus("live");
@@ -71,3 +72,6 @@ export const storage = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+
+// ?theme=light forces the light palette (handy for screenshots on dark-mode machines).
+if (new URLSearchParams(location.search).get("theme") === "light") document.documentElement.dataset.theme = "light";

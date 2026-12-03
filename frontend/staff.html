@@ -4,41 +4,89 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Themis Staff</title>
+  <meta name="theme-color" content="#2f4fd8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Themis <small>staff</small></h1>
-    <div id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/staff">
+        <span class="brand-mark" id="brand-mark"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">staff</span>
+      </a>
+      <span id="conn" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
+      <a class="btn" href="/" id="student-link"><span class="label-wide">Student view</span></a>
+    </div>
   </header>
-  <main>
-    <section id="login" hidden>
-      <h2>Staff sign-in</h2>
-      <form id="login-form" class="row">
+
+  <main class="wrap">
+    <section class="card signin" id="login" hidden>
+      <div class="card-head">
+        <span class="tile-ico" data-icon="lock"></span>
+        <div class="grow">
+          <h1 class="card-title">Staff sign-in</h1>
+          <div class="card-sub">Enter the staff passcode to review flagged seats.</div>
+        </div>
+      </div>
+      <form id="login-form">
         <label class="sr-only" for="pass">Staff passcode</label>
-        <input id="pass" type="password" placeholder="Staff passcode" autocomplete="current-password" required>
+        <input class="input" id="pass" type="password" placeholder="Staff passcode" autocomplete="current-password" required>
         <button class="btn primary">Sign in</button>
+        <p class="err" id="login-err"></p>
       </form>
-      <p class="fine" id="login-err"></p>
     </section>
 
-    <section id="app" hidden>
-      <p class="notice">A flag means <b>belongings with nobody detected</b> for a while. Please check in person.
-        Never remove belongings because of a flag alone; staff decide.</p>
+    <div id="app" hidden style="display:none">
+      <div class="stats" id="stats"></div>
 
-      <h2>Needs checking <span id="flag-count" class="fine"></span></h2>
-      <ul class="list" id="flagged"></ul>
+      <div class="callout">
+        <span data-icon="info"></span>
+        <div><b>A flag is a prompt, not a verdict</b>
+          <p>It means belongings with nobody detected for a while. Press <b style="display:inline">I'm checking it</b> before you walk over, then check in person. Never remove belongings because of a flag alone.</p></div>
+      </div>
 
-      <h2>All seats</h2>
-      <ul class="list" id="seats"></ul>
+      <div class="cols">
+        <section class="card" aria-labelledby="flag-h">
+          <div class="card-head">
+            <span class="tile-ico" data-icon="flag"></span>
+            <div class="grow">
+              <h2 class="card-title" id="flag-h">Needs checking</h2>
+              <div class="card-sub">Oldest first. New flags appear here automatically.</div>
+            </div>
+          </div>
+          <div class="list" id="flagged"></div>
+        </section>
 
-      <h2>Recent changes</h2>
-      <div class="scroll-x"><table class="log"><thead>
-        <tr><th>Time</th><th>Seat</th><th>From</th><th>To</th><th>Reason</th><th>Source</th></tr>
-      </thead><tbody id="log"></tbody></table></div>
-      <p class="row"><a class="btn" href="/api/log.csv" download="themis-state-log.csv">Download state log (CSV)</a>
-        <button class="btn" id="signout">Sign out</button></p>
-    </section>
+        <section class="card" aria-labelledby="seats-h">
+          <div class="card-head">
+            <span class="tile-ico" data-icon="grid"></span>
+            <div class="grow">
+              <h2 class="card-title" id="seats-h">All seats</h2>
+              <div class="card-sub">What each camera sees right now</div>
+            </div>
+          </div>
+          <div class="mini-grid" id="seats"></div>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="log-h">
+        <div class="card-head">
+          <span class="tile-ico" data-icon="list"></span>
+          <div class="grow">
+            <h2 class="card-title" id="log-h">Recent changes</h2>
+            <div class="card-sub">Last 30 state changes, with what caused them</div>
+          </div>
+          <a class="btn" href="/api/log.csv" download="themis-state-log.csv" id="dl"><span class="label-wide">Download CSV</span></a>
+        </div>
+        <div class="table-wrap"><table class="log"><thead>
+          <tr><th>Time</th><th>Seat</th><th>From</th><th>To</th><th>Reason</th><th>Source</th></tr>
+        </thead><tbody id="log"></tbody></table></div>
+        <div style="margin-top:16px"><button class="btn" id="signout"></button></div>
+      </section>
+    </div>
   </main>
   <div class="toast" id="toast" role="status" hidden></div>
   <script type="module" src="/static/staff.js"></script>
