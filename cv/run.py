@@ -148,11 +148,14 @@ def main(argv=None):
                 vis = frame.copy()
                 for r in regions:
                     col = STATE_BGR.get(engines[r.id].state, (200, 200, 200))
-                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 2)
+                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 3)
                     p, b = facts_now[r.id]
                     x, y = r.poly[0].astype(int)
                     cv2.putText(vis, f"{r.id} P{int(p)} B{int(b)}", (int(x) + 4, int(y) + 18),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
+                                cv2.FONT_HERSHEY_SIMPLEX, 1.0, col, 2)
+                sc = min(1.0, 1280 / vis.shape[1], 720 / vis.shape[0])
+                if sc < 1.0:
+                    vis = cv2.resize(vis, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
                 cv2.imshow("Themis preview (not saved)", vis)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
