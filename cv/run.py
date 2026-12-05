@@ -13,6 +13,7 @@ Examples
   python -m cv.run --mode live   --source 0 --api https://themis.example.com --token $THEMIS_INGEST_TOKEN
   python -m cv.run --mode replay --source videos/s3_take1.mp4 --time-scale 60 --api http://localhost:8000 --token dev-token --loop
   python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --out eval/runs/s3_take1.csv
+  python -m cv.run --mode local  --source C:/data/cepdof/<sequence> --fps <rate> --zone zones/cepdof.json --show
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ from engine import EngineConfig, SeatEngine, Smoother
 from .client import post
 from .detect import Detector
 from .seats import assign, load_zone, seat_regions
+from .sources import open_source
 
 PERSON_BGR = (255, 160, 0)   # blue-ish
 ITEM_BGR = (0, 200, 255)     # yellow-orange
@@ -78,14 +80,11 @@ class Poster:
                 print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
 
 
-def parse_source(s: str):
-    return int(s) if s.isdigit() else s
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", choices=["live", "replay", "local"], required=True)
-    ap.add_argument("--source", required=True, help="camera index (0) or video file")
+    ap.add_argument("--source", required=True, help="camera index (0), video file, or folder of images")
+    ap.add_argument("--fps", type=float, help="frame rate of an image folder (required for folders)")
     ap.add_argument("--zone", default="zones/proto.json")
     ap.add_argument("--api", default=os.environ.get("THEMIS_API", "http://localhost:8000"))
     ap.add_argument("--token", default=os.environ.get("THEMIS_INGEST_TOKEN", "dev-token"))
@@ -111,7 +110,7 @@ def main(argv=None):
 
     zone = load_zone(args.zone)
     det = Detector(args.model, args.imgsz, person_conf=args.person_conf, belongings_conf=args.belongings_conf)
-    cap = cv2.VideoCapture(parse_source(args.source))
+    cap = open_source(args.source, args.fps)
     if not cap.isOpened():
         sys.exit(f"cannot open source {args.source}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0

@@ -1,0 +1,146 @@
+{
+  "id": "cepdof",
+  "name": "CEPDOF test (dataset, not shown on the public map)",
+  "floor": "",
+  "note": "Offline testing only: the server loads zones/*.json, not this subfolder. Draw one outline per seat with cv.calibrate. CEPDOF is an overhead fisheye dataset.",
+  "map": {
+    "width": 400,
+    "height": 260,
+    "tables": [],
+    "landmarks": []
+  },
+  "seats": [
+    {
+      "id": "C1",
+      "label": "C1",
+      "source": "Live",
+      "map": {
+        "x": 60,
+        "y": 60
+      },
+      "polygon": [
+        [
+          438,
+          774
+        ],
+        [
+          432,
+          1266
+        ],
+        [
+          890,
+          1274
+        ],
+        [
+          890,
+          757
+        ],
+        [
+          438,
+          774
+        ]
+      ],
+      "access": {}
+    },
+    {
+      "id": "C2",
+      "label": "C2",
+      "source": "Live",
+      "map": {
+        "x": 200,
+        "y": 60
+      },
+      "polygon": [
+        [
+          449,
+          475
+        ],
+        [
+          850,
+          449
+        ],
+        [
+          859,
+          654
+        ],
+        [
+          461,
+          686
+        ],
+        [
+          447,
+          478
+        ]
+      ],
+      "access": {}
+    },
+    {
+      "id": "C3",
+      "label": "C3",
+      "source": "Live",
+      "map": {
+        "x": 340,
+        "y": 60
+      },
+      "polygon": [
+        [
+          771,
+          210
+        ],
+        [
+          1104,
+          213
+        ],
+        [
+          1112,
+          543
+        ],
+        [
+          759,
+          427
+        ],
+        [
+          762,
+          219
+        ]
+      ],
+      "access": {}
+    },
+    {
+      "id": "C4",
+      "label": "C4",
+      "source": "Live",
+      "map": {
+        "x": 60,
+        "y": 200
+      },
+      "polygon": [
+        [
+          1220,
+          572
+        ],
+        [
+          1607,
+          580
+        ],
+        [
+          1636,
+          868
+        ],
+        [
+          1246,
+          876
+        ],
+        [
+          1217,
+          583
+        ]
+      ],
+      "access": {}
+    }
+  ],
+  "camera": {
+    "width": 2048,
+    "height": 2048
+  }
+}

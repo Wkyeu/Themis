@@ -2,6 +2,7 @@
 
   python -m cv.calibrate --source 0 --zone zones/proto.json
   python -m cv.calibrate --source videos/s1_take1.mp4 --at 2
+  python -m cv.calibrate --source C:/data/cepdof/<sequence> --fps <rate> --zone zones/cepdof.json
 
 Controls (in the window):
   left click  add a corner (4 corners per seat: chair plus the desk area in front)
@@ -19,21 +20,24 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .sources import open_source
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", required=True)
+    ap.add_argument("--source", required=True, help="camera index, video file, or folder of images")
+    ap.add_argument("--fps", type=float, help="frame rate of an image folder (required for folders)")
     ap.add_argument("--zone", default="zones/proto.json")
     ap.add_argument("--at", type=float, default=0.0, help="seconds into the clip to grab the frame")
     ap.add_argument("--max-width", type=int, default=1280, help="shrink the window to fit this width")
     ap.add_argument("--max-height", type=int, default=720, help="shrink the window to fit this height")
     args = ap.parse_args(argv)
 
-    src = int(args.source) if args.source.isdigit() else args.source
-    cap = cv2.VideoCapture(src)
-    if args.at and not isinstance(src, int):
+    is_cam = args.source.isdigit()
+    cap = open_source(args.source, args.fps)
+    if args.at and not is_cam:
         cap.set(cv2.CAP_PROP_POS_MSEC, args.at * 1000)
-    for _ in range(5 if isinstance(src, int) else 1):  # cameras need a few frames to settle
+    for _ in range(5 if is_cam else 1):  # cameras need a few frames to settle
         ok, frame = cap.read()
     cap.release()
     if not ok:
