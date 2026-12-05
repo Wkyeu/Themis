@@ -7,7 +7,7 @@ Built for ILMUcode: Jom Bina in one week, for one real user: Mr. Wong, a friend 
 ## How it works
 
 ```
-camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings?  (laptop, frames never leave)
+camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings?  (runs on the laptop)
                                          │  POST /api/ingest (booleans only)
                                          ▼
                  FastAPI: state engine (4 states, timers) + SQLite state log
@@ -62,6 +62,7 @@ pip install -r requirements-cv.txt
 python -m cv.calibrate --source 0                  # draw seat polygons, saved to zones/proto.json
 python -m cv.run --mode live   --source 0 --api https://<your-app> --token <INGEST_TOKEN>
 python -m cv.run --mode replay --source videos/s3_take1.mp4 --time-scale 60 --api ... --token ... --loop
+python -m cv.run --mode live   --source 0 --api ... --token ... --stream   # opt-in: staff camera panel
 python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --show
 ```
 
@@ -102,14 +103,23 @@ Both are configured in `render.yaml`. To refresh the recording, see [`recordings
 | Latency, event to student map | ≤ 5 s | – |
 
 Known limitations:
-- **Stationery isn't detected (confirmed in scenario 8).** The pretrained model has no class for pens or pencil cases, so a seat held only by stationery looks Free. As a fallback, students can tap **Ask staff to check this seat**, which goes into the same state model. A fix would need custom training, which is out of scope this week.
+- **Stationery, papers and files aren't detected** (scenario 8, and on CEPDOF). The pretrained model has no class for pens, pencil cases, paper or folders, so a seat held only by these looks Free. As a fallback, students can tap **Ask staff to check this seat**, which goes into the same state model. A fix would need custom training, which is out of scope this week.
 - Staff standing at a flagged seat can count as a person returning.
-- Scenarios 2 and 7 (two seats, a neighbour partly hiding someone) are untested until there's a second desk.
+- Scenarios 2 and 7 (two seats, a neighbour partly hiding someone) are untested on our own footage until there's a second desk.
+- **Overhead fisheye cameras are harder.** On a CEPDOF sequence (4 seats, overhead fisheye, 2048×2048), people near the edge of the image kept dropping out at the default detection size, which delayed In use. Running with `--imgsz 1280` made detection noticeably faster and steadier. Themis works best with an angled camera, as in our own clips.
+
+Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye images), used for offline testing only, under its research licence. *(Add the authors' requested citation here.)*
 
 ## Privacy and ethics
 - Only consenting friends are filmed, in a space we're allowed to use. No strangers.
 - No face recognition, no identity and no tracking. The detector answers only "person present" and "belongings present" per seat.
-- **No images leave the laptop.** Only per-seat booleans and timestamps go to the server, and clips are never committed.
+- **By default, no images leave the laptop.** Only per-seat yes/no facts and timestamps go to the server, and clips are never committed.
+- **Staff camera panel (opt-in).** Running the detector with `--stream` sends about one annotated, downscaled frame per second to the staff view:
+  - staff passcode required, and never exposed through the public API
+  - the server keeps only the **latest frame per camera, in memory**, never on disk, and forgets it 30 s after the stream stops
+  - staff can hide the panel, and nothing is fetched while it's hidden
+  - for a real deployment: blur faces, restrict access to named staff, and agree retention rules with the library and the university, in line with Malaysian data-protection rules
+  - dataset footage (e.g. CEPDOF) is only shown if its licence allows it
 - Humans decide. There is no automatic eviction, and belongings are never treated as proof of misuse.
 - Accessibility preferences stay in the browser (localStorage), with no accounts and no health data stored.
 
