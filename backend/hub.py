@@ -17,6 +17,7 @@ from .simulate import Simulator
 
 CAMERA_SOURCES = ("Live", "Replay")
 STALE_AFTER_S = 10.0
+FRAME_DROP_S = 30.0
 
 
 @dataclass
@@ -46,6 +47,8 @@ class Hub:
     subscribers: set[asyncio.Queue] = field(default_factory=set)
     sim: Simulator | None = None
     demo: DemoReplay | None = None
+    # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
+    frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
 
     def load(self, now: float) -> None:
         for path in sorted(Path(self.zones_dir).glob("*.json")):
@@ -116,6 +119,9 @@ class Hub:
     def tick(self, now: float) -> bool:
         """Called about once a second. Returns True if anything visible changed."""
         changed = False
+        for zone, (_, ts, _src) in list(self.frames.items()):
+            if now - ts > FRAME_DROP_S:
+                del self.frames[zone]  # stream stopped: forget the last frame
         for s in self.seats.values():
             if s.kind != "camera":
                 continue

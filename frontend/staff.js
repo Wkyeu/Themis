@@ -118,6 +118,74 @@ function toast(msg) {
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 3500);
 }
 
+// ---- camera panel (frames only exist while the laptop runs cv.run --stream) -----
+const cam = { on: true, zone: null, list: [], url: null, busy: false };
+try { cam.on = sessionStorage.getItem("themis.cam") !== "off"; } catch {}
+
+function renderCamToggle() {
+  $("cam-toggle").innerHTML = cam.on ? `${icon("eyeOff")}<span class="label-wide">Hide camera</span>`
+                                     : `${icon("eye")}<span class="label-wide">Show camera</span>`;
+}
+$("cam-toggle").onclick = () => {
+  cam.on = !cam.on;
+  try { sessionStorage.setItem("themis.cam", cam.on ? "on" : "off"); } catch {}
+  renderCamToggle();
+  if (!cam.on) clearFrame("Camera hidden. Frames are not fetched while hidden.");
+  else refreshCameras();
+};
+$("cam-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cam]");
+  if (b) { cam.zone = b.dataset.cam; renderCamTabs(); fetchFrame(); }
+});
+
+function clearFrame(msg) {
+  $("cam-img").hidden = true;
+  if (cam.url) { URL.revokeObjectURL(cam.url); cam.url = null; }
+  $("cam-empty").hidden = false;
+  $("cam-empty").innerHTML = msg;
+  $("cam-meta").innerHTML = "";
+}
+
+function renderCamTabs() {
+  $("cam-tabs").hidden = cam.list.length < 2;
+  $("cam-tabs").innerHTML = cam.list.map((c) =>
+    `<button class="seg" role="tab" data-cam="${esc(c.zone)}" aria-selected="${c.zone === cam.zone}">${esc(c.name)}</button>`).join("");
+}
+
+async function refreshCameras() {
+  if (!cam.on) return;
+  const r = await api("/api/staff/cameras").catch(() => null);
+  if (!r?.ok) return;
+  cam.list = await r.json();
+  if (!cam.list.some((c) => c.zone === cam.zone)) cam.zone = cam.list[0]?.zone ?? null;
+  renderCamTabs();
+  if (!cam.zone) clearFrame("No camera connected. On the detector laptop, add <code>--stream</code> to <code>cv.run</code> in live or replay mode.");
+}
+
+async function fetchFrame() {
+  if (!cam.on || !cam.zone || cam.busy || document.hidden) return;
+  cam.busy = true;
+  try {
+    const r = await api(`/api/staff/cameras/${encodeURIComponent(cam.zone)}/frame`);
+    if (r.status === 404) { refreshCameras(); return; }
+    if (!r.ok) return;
+    const age = parseFloat(r.headers.get("X-Frame-Age") || "0");
+    const replay = r.headers.get("X-Frame-Source") === "Replay";
+    const url = URL.createObjectURL(await r.blob());
+    if (cam.url) URL.revokeObjectURL(cam.url);
+    cam.url = url;
+    $("cam-img").src = url;
+    $("cam-img").hidden = false;
+    $("cam-empty").hidden = true;
+    const name = cam.list.find((c) => c.zone === cam.zone)?.name ?? cam.zone;
+    const kind = replay ? "Replay · recorded footage" : age < 5 ? "Live camera" : "Live camera (delayed)";
+    $("cam-meta").innerHTML = `<span class="src ${replay ? "" : "live"}">${replay ? "REPLAY" : "LIVE"}</span>
+      <span class="${age < 5 ? "live" : "late"}">● ${kind} · ${age.toFixed(1)} s ago</span>
+      <span>${esc(name)}</span><span>Kept in server memory only; never saved</span>`;
+  } catch { /* next tick retries */ }
+  finally { cam.busy = false; }
+}
+
 let started = false;
 const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting: "Reconnecting…", offline: "Offline" };
 function start() {
@@ -126,6 +194,10 @@ function start() {
   subscribe(() => refresh(), (status) => { $("conn").className = `status ${status}`; $("conn-text").textContent = CONN[status]; });
   setInterval(refresh, 5000);
   refresh();
+  renderCamToggle();
+  if (cam.on) refreshCameras(); else clearFrame("Camera hidden. Frames are not fetched while hidden.");
+  setInterval(refreshCameras, 5000);
+  setInterval(fetchFrame, 1000);
 }
 
 (async () => {

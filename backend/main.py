@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,7 @@ log = logging.getLogger("uvicorn.error")  # shows up in uvicorn/Render logs
 INGEST_TOKEN = os.environ.get("THEMIS_INGEST_TOKEN", "dev-token")
 STAFF_PASSCODE = os.environ.get("THEMIS_STAFF_PASSCODE", "staff")
 REPORT_COOLDOWN_S = 60.0
+MAX_FRAME_BYTES = 2_000_000
 
 
 def clock() -> float:
@@ -228,6 +229,48 @@ def staff_action(seat_id: str, action: Literal["verify", "confirm", "release"], 
                  x_staff_passcode: str | None = Header(None)):
     _require_staff(x_staff_passcode)
     return _apply(request, seat_id, action)
+
+
+# ---- staff camera panel (opt-in: the laptop runs cv.run --stream) -------------
+
+@app.post("/api/ingest/frame")
+async def ingest_frame(request: Request, zone: str, source: Literal["Live", "Replay"] = "Live",
+                       authorization: str | None = Header(None)):
+    """Latest annotated frame from the laptop. Kept in memory only, replaced by
+    the next one, and dropped 30 s after the stream stops."""
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if not _check(token, INGEST_TOKEN):
+        raise HTTPException(401, "bad ingest token")
+    body = await request.body()
+    if len(body) > MAX_FRAME_BYTES:
+        raise HTTPException(413, "frame too large")
+    if not body.startswith(b"\xff\xd8"):
+        raise HTTPException(415, "expected a JPEG")
+    hub = hub_of(request)
+    if not any(z["id"] == zone for z in hub.zones):
+        raise HTTPException(404, "unknown zone")
+    hub.frames[zone] = (body, clock(), source)
+    return {"ok": True}
+
+
+@app.get("/api/staff/cameras")
+def staff_cameras(request: Request, x_staff_passcode: str | None = Header(None)):
+    _require_staff(x_staff_passcode)
+    hub, now = hub_of(request), clock()
+    names = {z["id"]: z["name"] for z in hub.zones}
+    return [{"zone": z, "name": names.get(z, z), "age": round(now - ts, 1), "source": src}
+            for z, (_, ts, src) in hub.frames.items()]
+
+
+@app.get("/api/staff/cameras/{zone}/frame")
+def staff_camera_frame(zone: str, request: Request, x_staff_passcode: str | None = Header(None)):
+    _require_staff(x_staff_passcode)
+    item = hub_of(request).frames.get(zone)
+    if not item:
+        raise HTTPException(404, "no camera stream for this zone")
+    body, ts, src = item
+    return Response(body, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store", "X-Frame-Age": f"{clock() - ts:.1f}", "X-Frame-Source": src})
 
 
 # ---- student report ----------------------------------------------------------

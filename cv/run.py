@@ -6,8 +6,11 @@ Modes
   local   clip processed as fast as possible, engine run locally, per-second
           states written to CSV for eval/score.py. Nothing is sent anywhere.
 
-Privacy: frames stay in memory on this laptop. Only per-seat booleans are
-posted. --show opens a local preview window; nothing is written to disk.
+Privacy: by default frames stay in memory on this laptop and only per-seat
+booleans are posted. --show opens a local preview window. --stream (opt-in)
+also sends about one annotated, downscaled frame per second to the
+staff-only camera panel; the server keeps only the latest frame, in memory.
+Nothing is written to disk on either side.
 
 Examples
   python -m cv.run --mode live   --source 0 --api https://themis.example.com --token $THEMIS_INGEST_TOKEN
@@ -28,7 +31,7 @@ from pathlib import Path
 import cv2
 
 from engine import EngineConfig, SeatEngine, Smoother
-from .client import post
+from .client import post, post_frame
 from .detect import Detector
 from .seats import assign, load_zone, seat_regions
 from .sources import open_source
@@ -55,18 +58,18 @@ STATE_BGR = {
 
 
 class Poster:
-    """Sends the latest payload on a background thread. If the network is
-    slow, older unsent payloads are replaced: only current facts matter."""
+    """Sends the latest item on a background thread with `send(item)`. If the
+    network is slow, older unsent items are replaced: only the newest matters."""
 
-    def __init__(self, api: str, token: str):
-        self.api, self.token = api, token
+    def __init__(self, send):
+        self.send = send
         self._cv = threading.Condition()
-        self._pending: dict | None = None
+        self._pending = None
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def submit(self, payload: dict) -> None:
+    def submit(self, item) -> None:
         with self._cv:
-            self._pending = payload
+            self._pending = item
             self._cv.notify()
 
     def _loop(self):
@@ -74,10 +77,35 @@ class Poster:
             with self._cv:
                 while self._pending is None:
                     self._cv.wait()
-                payload, self._pending = self._pending, None
-            res = post(self.api, self.token, payload)
-            for tr in (res or {}).get("transitions", []):
-                print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
+                item, self._pending = self._pending, None
+            self.send(item)
+
+
+def draw_overlay(frame, dets, regions, engines, facts_now, boxes=True):
+    """Seat outlines coloured by state, plus detection boxes. Returns a copy."""
+    vis = frame.copy()
+    if boxes:
+        for d in dets:
+            col = PERSON_BGR if d.is_person else ITEM_BGR
+            x1, y1, x2, y2 = (int(v) for v in d.xyxy)
+            cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
+            label(vis, f"{d.cls} {d.conf:.2f}", (x1, y1), col, 0.6)
+    for r in regions:
+        col = STATE_BGR.get(engines[r.id].state, (200, 200, 200))
+        cv2.polylines(vis, [r.poly.astype("int32")], True, col, 4)
+        p, b = facts_now[r.id]
+        facts = ", ".join(n for n, v in (("person", p), ("belongings", b)) if v) or "empty"
+        x, y = (int(v) for v in r.poly.min(axis=0))
+        label(vis, f"{r.id}: {STATE_TEXT[engines[r.id].state]} ({facts})", (x, y), col, 0.9)
+    return vis
+
+
+def send_facts(api, token):
+    def send(payload):
+        res = post(api, token, payload)
+        for tr in (res or {}).get("transitions", []):
+            print(f"  {tr['seat_id']}: {tr['old']} -> {tr['new']} ({tr['reason']})")
+    return send
 
 
 def main(argv=None):
@@ -100,7 +128,11 @@ def main(argv=None):
     ap.add_argument("--out", help="local mode: CSV of per-second engine states")
     ap.add_argument("--loop", action="store_true", help="replay mode: restart the clip at the end")
     ap.add_argument("--show", action="store_true", help="local preview window (never saved)")
-    ap.add_argument("--no-boxes", action="store_true", help="--show without detection boxes")
+    ap.add_argument("--no-boxes", action="store_true", help="--show/--stream without detection boxes")
+    ap.add_argument("--stream", action="store_true",
+                    help="send ~1 annotated frame/s to the staff-only camera panel (kept in server memory only)")
+    ap.add_argument("--stream-every", type=float, default=1.0, help="seconds between streamed frames")
+    ap.add_argument("--stream-width", type=int, default=960, help="width of streamed frames in pixels")
     args = ap.parse_args(argv)
 
     if args.mode == "live" and not str(args.source).isdigit():
@@ -130,7 +162,14 @@ def main(argv=None):
     frame_idx, last_post, last_det = 0, 0.0, 0.0
     wall_start = time.time()
     facts_now = {r.id: (False, False) for r in regions}
-    poster = Poster(args.api, args.token) if args.mode != "local" else None
+    poster = Poster(send_facts(args.api, args.token)) if args.mode != "local" else None
+    if args.stream and args.mode == "local":
+        ap.error("--stream needs --mode live or replay")
+    zone_id = zone.get("id", "zone")
+    framer = Poster(lambda jpg: post_frame(args.api, args.token, zone_id, jpg, source_label)) if args.stream else None
+    last_frame = 0.0
+    if framer:
+        print(f"[run] streaming ~1 frame every {args.stream_every:g}s to the staff camera panel (zone '{zone_id}')")
     stats = {"n": 0, "det_s": 0.0, "skipped": 0, "since": time.time()}
 
     try:
@@ -214,21 +253,18 @@ def main(argv=None):
                 for e in engines.values():  # keep a local mirror for the preview window
                     e.step(t, *facts_now[e.seat_id])
 
+            if framer and t - last_frame >= args.stream_every:
+                last_frame = t
+                vis = draw_overlay(frame, dets, regions, engines, facts_now, not args.no_boxes)
+                sc = min(1.0, args.stream_width / vis.shape[1])
+                if sc < 1.0:
+                    vis = cv2.resize(vis, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+                ok_jpg, jpg = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                if ok_jpg:
+                    framer.submit(jpg.tobytes())
+
             if args.show:
-                vis = frame.copy()
-                if not args.no_boxes:
-                    for d in dets:
-                        col = PERSON_BGR if d.is_person else ITEM_BGR
-                        x1, y1, x2, y2 = (int(v) for v in d.xyxy)
-                        cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
-                        label(vis, f"{d.cls} {d.conf:.2f}", (x1, y1), col, 0.6)
-                for r in regions:
-                    col = STATE_BGR.get(engines[r.id].state, (200, 200, 200))
-                    cv2.polylines(vis, [r.poly.astype("int32")], True, col, 4)
-                    p, b = facts_now[r.id]
-                    facts = ", ".join(n for n, v in (("person", p), ("belongings", b)) if v) or "empty"
-                    x, y = (int(v) for v in r.poly.min(axis=0))
-                    label(vis, f"{r.id}: {STATE_TEXT[engines[r.id].state]} ({facts})", (x, y), col, 0.9)
+                vis = draw_overlay(frame, dets, regions, engines, facts_now, not args.no_boxes)
                 sc = min(1.0, 1280 / vis.shape[1], 720 / vis.shape[0])
                 if sc < 1.0:
                     vis = cv2.resize(vis, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
