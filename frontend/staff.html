@@ -48,6 +48,23 @@
           <p>It means belongings with nobody detected for a while. Press <b style="display:inline">I'm checking it</b> before you walk over, then check in person. Never remove belongings because of a flag alone.</p></div>
       </div>
 
+      <section class="card" aria-labelledby="cam-h">
+        <div class="card-head">
+          <span class="tile-ico" data-icon="camera"></span>
+          <div class="grow">
+            <h2 class="card-title" id="cam-h">Camera</h2>
+            <div class="card-sub">Staff only · about 1 frame per second · not recorded</div>
+          </div>
+          <button class="btn" id="cam-toggle"></button>
+        </div>
+        <div class="segmented" id="cam-tabs" role="tablist" aria-label="Cameras" hidden></div>
+        <div class="cam-view" id="cam-view">
+          <img id="cam-img" alt="Latest camera frame with seat outlines" hidden>
+          <div class="cam-empty" id="cam-empty"></div>
+        </div>
+        <div class="cam-meta" id="cam-meta"></div>
+      </section>
+
       <div class="cols">
         <section class="card" aria-labelledby="flag-h">
           <div class="card-head">
