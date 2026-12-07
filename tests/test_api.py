@@ -100,3 +100,14 @@ def test_feed_goes_stale(env):
     clock["t"] += 11
     c.app.state.hub.tick(clock["t"])
     assert state(c)["stale"] is True
+
+
+def test_analytics_staff_only_and_reflects_log(env):
+    c, clock = env
+    assert c.get("/api/staff/analytics").status_code == 401
+    run(c, clock, 2, True, True)
+    run(c, clock, 25, False, True)                  # flagged
+    a = c.get("/api/staff/analytics?hours=1", headers={"X-Staff-Passcode": PASS}).json()
+    assert a["kpis"]["flags"] == 1
+    assert a["outcomes"]["by_zone"]["proto"]["Still open"] == 1
+    assert a["sources"].get("Replay", 0) >= 2

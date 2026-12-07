@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response, Streami
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import analytics
 from .db import StateLog
 from .hub import Hub
 from .replay import DemoReplay
@@ -229,6 +230,21 @@ def staff_action(seat_id: str, action: Literal["verify", "confirm", "release"], 
                  x_staff_passcode: str | None = Header(None)):
     _require_staff(x_staff_passcode)
     return _apply(request, seat_id, action)
+
+
+@app.get("/api/staff/analytics")
+def staff_analytics(request: Request, hours: float = 24, x_staff_passcode: str | None = Header(None)):
+    """Aggregates from the state log. hours=0 means everything logged."""
+    _require_staff(x_staff_passcode)
+    hub, now = hub_of(request), clock()
+    rows = hub.log.all()
+    if hours > 0:
+        start = now - hours * 3600
+    else:
+        start = min((r["ts"] for r in rows), default=now - 3600)
+    seats = {s.id: s.zone for s in hub.seats.values()}
+    zones = [{"id": z["id"], "name": z["name"]} for z in hub.zones]
+    return analytics.compute(rows, seats, zones, start, now)
 
 
 # ---- staff camera panel (opt-in: the laptop runs cv.run --stream) -------------
