@@ -374,8 +374,9 @@ $("ask-form").addEventListener("submit", async (e) => {
     chat = { id: crypto.randomUUID?.() ?? String(Date.now()), title: titleFrom(q), started: Date.now(), messages: [] };
     saveChats([chat, ...chats()]);
     renderHistory();
-  } else if (chat.messages.length === 0) {
-    chat.title = titleFrom(q);   // retitles an unused "New conversation" created via the New button
+  } else if (chat.title === "New conversation") {
+    // any first real question titles the chat, even if an earlier attempt failed before persisting
+    chat.title = titleFrom(q);
     saveChats(chats().map((c) => (c.id === chat.id ? chat : c)));
     renderHistory();
   }
