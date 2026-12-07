@@ -1,3 +1,4 @@
 # Server (what the public host installs)
 fastapi>=0.115
 uvicorn[standard]>=0.30
+qrcode>=7.4   # seat check-in QR codes (pure Python SVG)

@@ -18,6 +18,8 @@ services:
         generateValue: true
       - key: THEMIS_STAFF_PASSCODE
         sync: false
+      - key: THEMIS_QR_SECRET        # signs seat check-in QR codes; reprint QRs if it changes
+        generateValue: true
       # Always-on demo: a simulated Level 2 (labelled SIM) plus a loop of real
       # detector output for the camera seats (labelled REPLAY) whenever the
       # laptop isn't sending. A live laptop feed always takes over.

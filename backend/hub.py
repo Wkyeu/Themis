@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from engine import AVAILABLE, EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
+from .allocation import Allocation
 from .db import StateLog
 from .replay import DemoReplay
 from .simulate import Simulator
@@ -47,6 +48,7 @@ class Hub:
     subscribers: set[asyncio.Queue] = field(default_factory=set)
     sim: Simulator | None = None
     demo: DemoReplay | None = None
+    alloc: Allocation = field(default_factory=Allocation)
     # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
     frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
 
@@ -81,9 +83,11 @@ class Hub:
                 "state": s.engine.state, "state_since": s.engine.state_since,
                 "last_update": s.last_update,
             }
+            d.update(self.alloc.seat_info(s.id))
             if staff:
                 d["person"] = s.engine.person
                 d["belongings"] = s.engine.belongings
+                d["checked_in"] = s.id in self.alloc.checkins
             seats.append(d)
         return {"server_time": now, "zones": self.zones, "seats": seats}
 
@@ -140,6 +144,7 @@ class Hub:
                 if tr:
                     self._record(tr, seat)
                     changed = True
+        changed |= self.alloc.tick(now, self.views())
         for s in self.seats.values():
             if s.kind == "manual":
                 tr = s.engine.step(now, False, s.engine.belongings)
@@ -147,6 +152,11 @@ class Hub:
                     self._record(tr, s)
                     changed = True
         return changed
+
+    def views(self) -> dict[str, dict]:
+        """Per-seat facts the allocation rules need (state, priority, zone)."""
+        return {s.id: {"state": s.engine.state, "stale": s.stale, "priority": bool(s.access.get("priority_seat")),
+                       "zone": s.zone, "label": s.label} for s in self.seats.values()}
 
     def _play_demo(self, s: Seat, now: float) -> bool:
         changed = s.stale or s.source != "Replay"

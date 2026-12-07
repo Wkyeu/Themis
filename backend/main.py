@@ -17,6 +17,8 @@ import hmac
 import io
 import logging
 import os
+import re
+import hashlib
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -39,6 +41,8 @@ log = logging.getLogger("uvicorn.error")  # shows up in uvicorn/Render logs
 INGEST_TOKEN = os.environ.get("THEMIS_INGEST_TOKEN", "dev-token")
 STAFF_PASSCODE = os.environ.get("THEMIS_STAFF_PASSCODE", "staff")
 REPORT_COOLDOWN_S = 60.0
+QR_SECRET = os.environ.get("THEMIS_QR_SECRET", "dev-qr-secret")
+DEVICE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 MAX_FRAME_BYTES = 2_000_000
 
 
@@ -57,6 +61,7 @@ def build_hub() -> Hub:
         log=StateLog(os.environ.get("THEMIS_DB", str(ROOT / "themis.db"))),
         simulate=_flag("THEMIS_SIMULATE"),
     )
+    hub.alloc.hold_s = float(os.environ.get("THEMIS_HOLD_S", "300"))
     hub.load(clock())
     demo = os.environ.get("THEMIS_DEMO_REPLAY")
     if demo:
@@ -133,6 +138,11 @@ def student_page():
 @app.get("/staff", include_in_schema=False)
 def staff_page():
     return FileResponse(WEB / "staff.html")
+
+
+@app.get("/staff/qr", include_in_schema=False)
+def staff_qr_page():
+    return FileResponse(WEB / "staff-qr.html")
 
 
 @app.get("/healthz")
@@ -298,6 +308,114 @@ def staff_camera_frame(zone: str, request: Request, x_staff_passcode: str | None
     body, ts, src = item
     return Response(body, media_type="image/jpeg",
                     headers={"Cache-Control": "no-store", "X-Frame-Age": f"{clock() - ts:.1f}", "X-Frame-Source": src})
+
+
+# ---- seat check-in, wishlist and relocation nudges ------------------------------------------
+# Devices are anonymous random IDs made by the browser. No names, no accounts.
+
+def seat_code(seat_id: str) -> str:
+    """Code printed in a seat's QR, so checking in needs you to be at the desk."""
+    return hmac.new(QR_SECRET.encode(), seat_id.encode(), hashlib.sha256).hexdigest()[:10]
+
+
+def _device(x_device: str | None) -> str:
+    if not x_device or not DEVICE_RE.match(x_device):
+        raise HTTPException(400, "missing device id")
+    return x_device
+
+
+def _seat_or_404(hub: Hub, seat_id: str):
+    if seat_id not in hub.seats:
+        raise HTTPException(404, "unknown seat")
+    return hub.seats[seat_id]
+
+
+@app.get("/api/me")
+def me(request: Request, x_device: str | None = Header(None)):
+    return hub_of(request).alloc.me(_device(x_device), clock())
+
+
+class CheckIn(BaseModel):
+    k: str
+
+
+@app.post("/api/seats/{seat_id}/checkin")
+def checkin(seat_id: str, body: CheckIn, request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    _seat_or_404(hub, seat_id)
+    if not hmac.compare_digest(body.k, seat_code(seat_id)):
+        raise HTTPException(403, "this check-in link isn't valid; scan the QR code on the desk")
+    try:
+        hub.alloc.checkin(clock(), dev, seat_id, hub.views())
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    hub.broadcast(clock())
+    return hub.alloc.me(dev, clock())
+
+
+@app.post("/api/checkout")
+def checkout(request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    hub.alloc.checkout(dev)
+    hub.broadcast(clock())
+    return hub.alloc.me(dev, clock())
+
+
+class Wish(BaseModel):
+    priority: bool = False   # true when sent from the accessibility view
+
+
+@app.post("/api/seats/{seat_id}/wishlist")
+def wishlist_add(seat_id: str, body: Wish, request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    _seat_or_404(hub, seat_id)
+    try:
+        nudge = hub.alloc.wish(clock(), dev, seat_id, body.priority, hub.views())
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    hub.broadcast(clock())
+    return {"me": hub.alloc.me(dev, clock()), "asked": bool(nudge)}
+
+
+@app.delete("/api/seats/{seat_id}/wishlist")
+def wishlist_remove(seat_id: str, request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    hub.alloc.unwish(dev, seat_id)
+    hub.broadcast(clock())
+    return hub.alloc.me(dev, clock())
+
+
+class NudgeReply(BaseModel):
+    accept: bool
+
+
+@app.post("/api/nudges/{nudge_id}")
+def nudge_reply(nudge_id: int, body: NudgeReply, request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    try:
+        n = hub.alloc.respond(clock(), dev, nudge_id, body.accept, hub.views())
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    hub.broadcast(clock())
+    return {"status": n.status, "new_seat": n.new_seat, "me": hub.alloc.me(dev, clock())}
+
+
+@app.get("/api/staff/qr")
+def staff_qr(request: Request, x_staff_passcode: str | None = Header(None)):
+    """Printable check-in QR codes, one per seat."""
+    _require_staff(x_staff_passcode)
+    import qrcode
+    import qrcode.image.svg
+    hub = hub_of(request)
+    base = str(request.base_url).rstrip("/")
+    names = {z["id"]: z["name"] for z in hub.zones}
+    out = []
+    for s in hub.seats.values():
+        url = f"{base}/app?checkin={s.id}&k={seat_code(s.id)}"
+        svg = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=2).to_string(encoding="unicode")
+        out.append({"seat": s.id, "label": s.label, "zone": names.get(s.zone, s.zone), "url": url, "svg": svg,
+                    "priority": bool(s.access.get("priority_seat"))})
+    return out
 
 
 # ---- student report ----------------------------------------------------------
