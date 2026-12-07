@@ -13,6 +13,7 @@ camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings? 
                  FastAPI: state engine (4 states, timers) + SQLite state log
                     ├─ /         landing page          /signin  choose a view (no student accounts)
                     ├─ /app      student map: free seats, needs filters, source labels
+                    ├─ /friends  friends' seats (while checked in), study groups
                     │            /app?view=access  accessibility view: priority seats first
                     └─ /staff    staff: flagged seats → verify → confirm / release, camera, analytics
 ```
@@ -130,6 +131,10 @@ Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye i
   - Students can wishlist up to 3 seats that aren't free. When one frees up it is **held** for the first in line for 5 minutes (accessibility view first, then first come). Holds are shown on the map but nothing is enforced physically; if someone else sits down, the holder goes back to the front of the line.
   - If a student in the accessibility view wishlists a **priority seat**, no priority seat is free, and the person in it has checked in, that person is asked **once per sitting**: "Could you swap seats?" Saying yes holds the best free non-priority seat for them. Saying no has no consequence, and the requester is never told who declined. Requests are rate-limited per device.
   - Print the QR codes from the **deployed** site, so they point at its address. `THEMIS_QR_SECRET` signs them; reprint if it changes.
+- **Friends and study groups** (`/friends`, all opt-in):
+  - Friendships are **mutual**: you share a one-time invite link or QR, they accept, and you each appear in the other's list. Each friendship is a random code kept on both phones, with a chosen display name and no account.
+  - Friends see your **seat only while you're checked in by QR**. *Pause sharing* hides it, and paused looks the same as not checked in. Removing a friend stops sharing both ways. No location history is kept.
+  - **Study groups** are saved on your device. They show where members are sitting, and *Find seats together* suggests free seats next to them, or the closest cluster of free seats.
 
 ## Future work (out of scope this week)
 Real library CCTV integration (with permission), booking/reservations, a native app, hardware sensors.

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Themis — Friends</title>
+  <meta name="theme-color" content="#2f4fd8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/app">
+        <span class="brand-mark" data-icon="book"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">friends</span>
+      </a>
+      <nav class="topnav" aria-label="Sections">
+        <a href="/app">Seats</a><a href="/friends" aria-current="page">Friends</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap narrow">
+    <section class="card invite-banner" id="invite-banner" hidden aria-live="polite"></section>
+
+    <section class="card" aria-labelledby="you-h">
+      <div class="card-head">
+        <span class="tile-ico" data-icon="person"></span>
+        <div class="grow">
+          <h1 class="card-title" id="you-h">You</h1>
+          <div class="card-sub">Friends see your seat only while you're checked in by QR. Nothing else is shared, and nothing is kept as history.</div>
+        </div>
+      </div>
+      <div class="you-grid">
+        <label class="field"><span>Display name</span>
+          <input class="input" id="my-name" maxlength="30" placeholder="What friends will see, e.g. Mei" autocomplete="nickname"></label>
+        <div class="field"><span>Sharing</span>
+          <button class="chip toggle" id="share-toggle" aria-pressed="true"></button></div>
+      </div>
+      <p class="fine-line" id="my-status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="add-h">
+      <div class="card-head">
+        <span class="tile-ico" data-icon="plus"></span>
+        <div class="grow">
+          <h2 class="card-title" id="add-h">Add a friend</h2>
+          <div class="card-sub">Each invite works for one friend. Once they accept, you both appear in each other's list.</div>
+        </div>
+        <button class="btn primary" id="new-invite"></button>
+      </div>
+      <div class="invite-box" id="invite-box" hidden></div>
+    </section>
+
+    <section class="card" aria-labelledby="fr-h">
+      <div class="card-head">
+        <span class="tile-ico" data-icon="users"></span>
+        <div class="grow">
+          <h2 class="card-title" id="fr-h">Friends</h2>
+          <div class="card-sub" id="fr-sub">Where your friends are sitting right now.</div>
+        </div>
+      </div>
+      <ul class="list" id="friends"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="gr-h">
+      <div class="card-head">
+        <span class="tile-ico" data-icon="grid"></span>
+        <div class="grow">
+          <h2 class="card-title" id="gr-h">Study groups</h2>
+          <div class="card-sub">Group friends you study with, see where they are, and find free seats together. Groups are saved on this device.</div>
+        </div>
+        <button class="btn" id="new-group"></button>
+      </div>
+      <form class="group-form" id="group-form" hidden>
+        <label class="field"><span>Group name</span><input class="input" id="group-name" maxlength="40" placeholder="e.g. FIT2004 revision" required></label>
+        <fieldset class="field"><legend>Members</legend><div class="chips" id="group-members"></div></fieldset>
+        <div class="row"><button class="btn primary">Create group</button><button class="btn" type="button" id="group-cancel">Cancel</button></div>
+      </form>
+      <div class="groups" id="groups"></div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="/static/friends.js"></script>
+</body>
+</html>

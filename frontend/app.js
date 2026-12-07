@@ -348,6 +348,18 @@ $("sheet-body").addEventListener("click", async (e) => {
   if (r) setMe(r); else b.disabled = false;
 });
 
+// Links from the Friends page: /app#seat=<id> opens that seat on the map.
+function openSeatFromHash() {
+  const sid = decodeURIComponent((location.hash.match(/^#seat=(.+)$/) || [])[1] || "");
+  const s = sid && snap.seats.find((x) => x.id === sid);
+  if (!s) return;
+  zoneId = s.zone;
+  render();
+  showSeat(sid);
+  document.getElementById("map")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+window.addEventListener("hashchange", () => snap && openSeatFromHash());
+
 // Arriving from a desk QR code: /app?checkin=<seat>&k=<code>
 async function handleCheckinLink() {
   const sid = params.get("checkin"), k = params.get("k");
@@ -418,7 +430,7 @@ const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting
 let firstSnap = true;
 subscribe((s) => {
   snap = s; clock.sync(s.server_time); render();
-  if (firstSnap) { firstSnap = false; handleCheckinLink(); }
+  if (firstSnap) { firstSnap = false; handleCheckinLink(); openSeatFromHash(); }
   refreshMe();
 },
   (status) => { $("conn").className = `status ${status}`; $("conn-text").textContent = CONN[status]; });
