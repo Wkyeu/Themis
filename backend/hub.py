@@ -13,6 +13,7 @@ from pathlib import Path
 from engine import AVAILABLE, EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
 from .allocation import Allocation
 from .db import StateLog
+from .demo import Demo
 from .friends import Friends
 from .points import Points
 from .replay import DemoReplay
@@ -53,6 +54,7 @@ class Hub:
     alloc: Allocation = field(default_factory=Allocation)
     friends: Friends = field(default_factory=Friends)
     points: Points | None = None
+    tour: Demo | None = None          # demo accounts (bots, demo staff)
     _last_tick: float | None = None
     # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
     frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
@@ -156,6 +158,8 @@ class Hub:
                 if s:
                     self.points.accrue(dev, sid, s.engine.state, s.stale, dt * s.engine.config.time_scale, now)
         self._last_tick = now
+        if self.tour:
+            changed |= self.tour.tick(self, now)
         changed |= self.alloc.tick(now, self.views())
         for s in self.seats.values():
             if s.kind == "manual":

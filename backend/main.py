@@ -32,7 +32,9 @@ from pydantic import BaseModel, Field
 
 from . import analytics
 from .db import StateLog
+from .friends import Friends
 from .hub import Hub
+from .demo import Demo
 from .points import Points
 from .replay import DemoReplay
 
@@ -65,6 +67,7 @@ def build_hub() -> Hub:
     )
     hub.alloc.hold_s = float(os.environ.get("THEMIS_HOLD_S", "300"))
     hub.load(clock())
+    hub.tour = Demo(secret=QR_SECRET)
     hub.points = Points(os.environ.get("THEMIS_DB", str(ROOT / "themis.db")),
                         tz_hours=float(os.environ.get("THEMIS_TZ_HOURS", "8")))
     demo = os.environ.get("THEMIS_DEMO_REPLAY")
@@ -243,34 +246,46 @@ def ingest(body: Ingest, request: Request, authorization: str | None = Header(No
 
 # ---- staff -----------------------------------------------------------------
 
-def _require_staff(passcode: str | None):
-    if not _check(passcode, STAFF_PASSCODE):
-        raise HTTPException(401, "wrong staff passcode")
+def _require_staff(passcode: str | None, request: Request | None = None) -> str:
+    """'full' for the real staff passcode, 'demo' for a demo visitor's limited staff access."""
+    if _check(passcode, STAFF_PASSCODE):
+        return "full"
+    tour = request.app.state.hub.tour if request else None
+    if tour and tour.staff_visitor(passcode):
+        return "demo"
+    raise HTTPException(401, "wrong staff passcode")
+
+
+def _require_full_staff(passcode: str | None, request: Request) -> None:
+    if _require_staff(passcode, request) != "full":
+        raise HTTPException(403, "not available in the demo (needs the real staff passcode)")
 
 
 @app.post("/api/staff/login")
-def staff_login(x_staff_passcode: str | None = Header(None)):
-    _require_staff(x_staff_passcode)
-    return {"ok": True}
+def staff_login(request: Request, x_staff_passcode: str | None = Header(None)):
+    return {"ok": True, "role": _require_staff(x_staff_passcode, request)}
 
 
 @app.get("/api/staff/seats")
 def staff_seats(request: Request, x_staff_passcode: str | None = Header(None)):
-    _require_staff(x_staff_passcode)
+    _require_staff(x_staff_passcode, request)
     return hub_of(request).snapshot(clock(), staff=True)
 
 
 @app.post("/api/staff/{seat_id}/{action}")
 def staff_action(seat_id: str, action: Literal["verify", "confirm", "release"], request: Request,
                  x_staff_passcode: str | None = Header(None)):
-    _require_staff(x_staff_passcode)
+    role = _require_staff(x_staff_passcode, request)
+    seat = hub_of(request).seats.get(seat_id)
+    if role == "demo" and (not seat or seat.kind != "simulated"):
+        raise HTTPException(403, "in the demo, staff actions work on simulated seats only")
     return _apply(request, seat_id, action)
 
 
 @app.get("/api/staff/analytics")
 def staff_analytics(request: Request, hours: float = 24, x_staff_passcode: str | None = Header(None)):
     """Aggregates from the state log. hours=0 means everything logged."""
-    _require_staff(x_staff_passcode)
+    _require_staff(x_staff_passcode, request)
     hub, now = hub_of(request), clock()
     rows = hub.log.all()
     if hours > 0:
@@ -306,7 +321,9 @@ async def ingest_frame(request: Request, zone: str, source: Literal["Live", "Rep
 
 @app.get("/api/staff/cameras")
 def staff_cameras(request: Request, x_staff_passcode: str | None = Header(None)):
-    _require_staff(x_staff_passcode)
+    if _require_staff(x_staff_passcode, request) == "demo":
+        return []                                   # no camera frames in the demo
+
     hub, now = hub_of(request), clock()
     names = {z["id"]: z["name"] for z in hub.zones}
     return [{"zone": z, "name": names.get(z, z), "age": round(now - ts, 1), "source": src}
@@ -315,7 +332,7 @@ def staff_cameras(request: Request, x_staff_passcode: str | None = Header(None))
 
 @app.get("/api/staff/cameras/{zone}/frame")
 def staff_camera_frame(zone: str, request: Request, x_staff_passcode: str | None = Header(None)):
-    _require_staff(x_staff_passcode)
+    _require_full_staff(x_staff_passcode, request)
     item = hub_of(request).frames.get(zone)
     if not item:
         raise HTTPException(404, "no camera stream for this zone")
@@ -465,6 +482,45 @@ def leaderboard(body: FriendSync, request: Request, x_device: str | None = Heade
     }
 
 
+# ---- demo accounts ----------------------------------------------------------------------------------
+
+class DemoStart(BaseModel):
+    name: str = Field("You", max_length=60)
+
+
+@app.post("/api/demo/start")
+def demo_start(body: DemoStart, request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    if not dev.startswith("demo-") or hub.tour.is_bot(dev):
+        raise HTTPException(400, "demo device ids start with 'demo-'")
+    out = hub.tour.start(hub, dev, Friends.clean_name(body.name), clock())
+    hub.broadcast(clock())
+    return out
+
+
+@app.post("/api/demo/end")
+def demo_end(request: Request, x_device: str | None = Header(None)):
+    dev, hub = _device(x_device), hub_of(request)
+    hub.tour.end(hub, dev)
+    hub.broadcast(clock())
+    return {"ok": True}
+
+
+@app.post("/api/demo/checkin/{seat_id}")
+def demo_checkin(seat_id: str, request: Request, x_device: str | None = Header(None)):
+    """Demo visitors check in without scanning a QR code."""
+    dev, hub = _device(x_device), hub_of(request)
+    if dev not in hub.tour.visitors:
+        raise HTTPException(403, "demo check-in is only for demo visitors; start the demo again")
+    _seat_or_404(hub, seat_id)
+    try:
+        hub.alloc.checkin(clock(), dev, seat_id, hub.views())
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    hub.broadcast(clock())
+    return hub.alloc.me(dev, clock())
+
+
 @app.get("/api/qr")
 def qr_svg(request: Request, data: str):
     """QR image for Themis links only (friend invites), so this isn't a general QR service."""
@@ -480,7 +536,7 @@ def qr_svg(request: Request, data: str):
 @app.get("/api/staff/qr")
 def staff_qr(request: Request, x_staff_passcode: str | None = Header(None)):
     """Printable check-in QR codes, one per seat."""
-    _require_staff(x_staff_passcode)
+    _require_full_staff(x_staff_passcode, request)
     import qrcode
     import qrcode.image.svg
     hub = hub_of(request)

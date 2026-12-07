@@ -35,8 +35,9 @@ class Friends:
         name = " ".join((name or "").split())[:MAX_NAME]
         return name or "A friend"
 
-    def sync(self, device: str, name: str, paused: bool, links: list[str], board: bool = True) -> None:
-        links = [l for l in dict.fromkeys(links) if LINK_RE.match(l)][:MAX_LINKS]
+    def sync(self, device: str, name: str, paused: bool, links: list[str], board: bool = True,
+             max_links: int = MAX_LINKS) -> None:
+        links = [l for l in dict.fromkeys(links) if LINK_RE.match(l)][:max_links]
         name = self.clean_name(name)
         old = self.links_of.get(device, set())
         for l in old - set(links):                      # removed friends: stop sharing both ways
