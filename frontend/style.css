@@ -528,3 +528,77 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
 .board-pts b { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; }
 .board-pts small { color: var(--muted); font-size: .75rem; font-weight: 600; }
 .how-points ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); font-size: .92rem; }
+
+/* ======================================================================================
+   Phone layout. Desktop is unchanged; everything below only applies to narrow screens.
+   ====================================================================================== */
+/* Generic row of buttons/controls (used across pages). */
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+
+.topnav .nav-ico { display: none; }
+.board-actions { justify-content: space-between; align-items: center; }
+
+@media (max-width: 640px) {
+  /* Section tabs become a bottom tab bar, like a native app. */
+  .topnav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-radius: 0; border: 0; border-top: 1px solid var(--line);
+    background: var(--panel); box-shadow: 0 -4px 16px rgb(15 23 42 / .06);
+  }
+  .topnav a { display: grid; justify-items: center; gap: 3px; padding: 6px 4px; border-radius: 10px;
+    font-size: .74rem; font-weight: 700; }
+  .topnav .nav-ico { display: block; }
+  .topnav .nav-ico .ico { width: 22px; height: 22px; }
+  .topnav a[aria-current="page"] { background: var(--accent-soft); box-shadow: none; }
+  body:has(.topnav) { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+  body:has(.topnav) .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+
+  /* Header: logo + a couple of icon buttons, never more. */
+  .appbar-in { padding: 10px 16px; gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+  .brand-name { font-size: 1.2rem; }
+  .appbar .btn { min-height: 40px; padding: 8px 11px; }
+  .view-pill { padding: 6px 9px; }
+
+  /* Card headers: a button beside the title moves under it instead of squeezing the text. */
+  .card-head { flex-wrap: wrap; }
+  .card-head > .grow { flex: 1 1 0; min-width: 0; }
+  .card-head > .btn { order: 3; flex: 1 1 100%; }                       /* full buttons go below the title */
+  .card-head > .btn:has(> .label-wide) { flex: 0 0 auto; order: 0; }   /* icon-only buttons stay beside */
+  .card-head > .pill-btn { order: 3; }
+
+  /* Tabs sit side by side when they fit, wrap only when they don't. */
+  .segmented { flex-wrap: wrap; }
+  .seg { flex: 1 1 auto; padding: 9px 10px; }
+
+  /* Denser chips and tiles instead of tall single columns. */
+  .chips { gap: 8px; }
+  .chip { min-height: 40px; padding: 8px 12px; font-size: .86rem; gap: 7px; }
+  .chip .ico { width: 16px; height: 16px; }
+  .glance { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .glance .kpi { padding: 12px; }
+  .glance .kpi-value { font-size: 1.5rem; }
+  .glance .kpi-label { font-size: .74rem; line-height: 1.25; }
+  .glance .kpi-sub { font-size: .7rem; line-height: 1.3; }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 10px 12px; }
+  .stat b { font-size: 1.4rem; }
+  .stat span { font-size: .74rem; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-value { font-size: 1.5rem; }
+
+  /* Rows of actions stack cleanly. */
+  .board-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .board-actions .chip { justify-content: center; }
+  .board-actions .link-btn { text-align: center; }
+  .me-item .row .btn, .flag-card .actions .btn { flex: 1 1 auto; }
+  .together .btn { flex: 1 1 100%; }
+  .friend { flex-wrap: wrap; }
+  .friend > .btn { order: 3; flex: 1 1 100%; }
+  .hero { padding: 24px 20px; border-radius: 18px; }
+  .points-hero { padding: 24px 20px; }
+  .card { padding: 18px 16px; }
+  .section-head h2 { font-size: 1.45rem; }
+}
