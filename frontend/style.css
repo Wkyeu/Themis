@@ -679,13 +679,17 @@ button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; c
   display: grid; place-items: center; box-shadow: var(--shadow); }
 .ask-fab-spark .ico { width: 12px; height: 12px; }
 
-/* Side panel: slides in from the right edge; the dashboard stays visible to its left. */
+/* Side panel: slides in from the right edge; the dashboard stays visible to its left.
+   Only the chat section flexes; every other block keeps its natural height so short
+   viewports shrink the thread instead of overlapping the form and disclaimer. */
 .ask-panel { position: fixed; top: 0; right: 0; height: 100dvh; z-index: 30;
   width: min(420px, calc(100vw - 24px)); background: var(--panel); border-left: 1px solid var(--line);
   box-shadow: -8px 0 32px rgb(15 23 42 / .10); border-radius: 0;
-  display: flex; flex-direction: column; padding: 20px;
+  display: flex; flex-direction: column; padding: 20px; overflow-y: auto;
   transform: translateX(105%); visibility: hidden;
   transition: transform .28s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .28s; }
+.ask-panel > * { flex-shrink: 0; }
+.ask-panel > .ask-section:has(> .ask-thread) { flex: 1 1 auto; min-height: 0; }
 .ask-panel.open { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2, .7, .2, 1); }
 .ask-panel-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .ask-panel-head .grow { flex: 1; min-width: 0; }
