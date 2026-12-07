@@ -111,3 +111,18 @@ def test_analytics_staff_only_and_reflects_log(env):
     assert a["kpis"]["flags"] == 1
     assert a["outcomes"]["by_zone"]["proto"]["Still open"] == 1
     assert a["sources"].get("Replay", 0) >= 2
+
+
+def test_pages_routes(env):
+    c, _ = env
+    assert "Find a seat that" in c.get("/").text
+    assert "Sign in to Themis" in c.get("/signin").text
+    app = c.get("/app?view=access")
+    assert app.status_code == 200 and "switch-view" in app.text
+    assert c.get("/staff").status_code == 200
+
+
+def test_priority_flag_reaches_public_snapshot(env):
+    c, _ = env
+    p1 = next(s for s in c.get("/api/seats").json()["seats"] if s["id"] == "P1")
+    assert p1["access"].get("priority_seat") is True

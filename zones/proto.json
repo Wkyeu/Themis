@@ -74,7 +74,7 @@
         ]
       ],
       "access": {
-        "near_lift": true,
+        "priority_seat": true, "near_lift": true,
         "near_entrance": false,
         "near_accessible_toilet": false,
         "near_water": false,

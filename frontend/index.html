@@ -14,12 +14,13 @@
 <body>
   <header class="appbar">
     <div class="appbar-in">
-      <a class="brand" href="/">
+      <a class="brand" href="/app">
         <span class="brand-mark" id="brand-mark"></span>
         <span class="brand-name">Themis</span><span class="brand-sub">free seats</span>
       </a>
       <span id="conn" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
-      <a class="btn" href="/staff" id="staff-link"><span class="label-wide">Staff view</span></a>
+      <span class="view-pill" id="view-pill" hidden></span>
+      <a class="btn" href="/signin" id="switch-view"><span class="label-wide">Switch view</span></a>
     </div>
   </header>
 
@@ -75,9 +76,10 @@
         <span class="tile-ico" data-icon="person"></span>
         <div class="grow">
           <h2 class="card-title" id="needs-h">What matters to you?</h2>
-          <div class="card-sub">Pick the features you need.</div>
+          <div class="card-sub" id="needs-sub">Pick the features you need.</div>
         </div>
       </div>
+      <div class="chips" id="prio-row" style="margin-bottom:10px" hidden></div>
       <div class="chips" id="needs" role="group" aria-label="Accessibility needs"></div>
     </section>
 

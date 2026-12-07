@@ -11,8 +11,10 @@ camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings? 
                                          │  POST /api/ingest (booleans only)
                                          ▼
                  FastAPI: state engine (4 states, timers) + SQLite state log
-                    ├─ /        student map: free seats, accessibility filter, source labels
-                    └─ /staff   staff: flagged seats → verify → confirm / release
+                    ├─ /         landing page          /signin  choose a view (no student accounts)
+                    ├─ /app      student map: free seats, needs filters, source labels
+                    │            /app?view=access  accessibility view: priority seats first
+                    └─ /staff    staff: flagged seats → verify → confirm / release, camera, analytics
 ```
 
 | State | Meaning |
@@ -46,7 +48,7 @@ tests/      pytest suite
 # server + tests (any Python ≥3.11)
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
-.venv/bin/uvicorn backend.main:app --reload          # http://localhost:8000  and  /staff (passcode: staff)
+.venv/bin/uvicorn backend.main:app --reload          # http://localhost:8000 → Sign in → Student / accessibility / Staff (passcode: staff)
 
 # no camera yet? scripted feed, shown as SIM on the map
 .venv/bin/python -m cv.fake_feed --api http://localhost:8000
@@ -121,7 +123,8 @@ Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye i
   - for a real deployment: blur faces, restrict access to named staff, and agree retention rules with the library and the university, in line with Malaysian data-protection rules
   - dataset footage (e.g. CEPDOF) is only shown if its licence allows it
 - Humans decide. There is no automatic eviction, and belongings are never treated as proof of misuse.
-- Accessibility preferences stay in the browser (localStorage), with no accounts and no health data stored.
+- Accessibility preferences stay in the browser (localStorage), with no accounts and no health data stored. Choosing the **accessibility view** needs no proof or disclosure; it only changes how seats are ranked on that device.
+- **Priority seats** (`priority_seat` in `zones/*.json`) come first in the accessibility view. In the standard view they stay visible and tagged, but aren't suggested unless nothing else is free.
 
 ## Future work (out of scope this week)
 Real library CCTV integration (with permission), booking/reservations, a native app, hardware sensors.
