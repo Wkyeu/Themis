@@ -359,3 +359,76 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
 .viz-tip-row span:last-child { color: var(--muted); }
 .viz-table td, .viz-table th { font-variant-numeric: tabular-nums; }
 .cam-view.collapsed { aspect-ratio: auto; min-height: 64px; }
+
+/* ---- landing & sign-in ------------------------------------------------------------- */
+.display { font-size: clamp(2.4rem, 6vw, 4.4rem); font-weight: 800; line-height: 1.02; letter-spacing: -.045em; margin: 16px 0 18px; }
+.mint { color: var(--mint); }
+.hero .eyebrow .ico { width: 16px; height: 16px; }
+.hero p { max-width: 520px; }
+.landing-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; padding: 64px 64px; align-items: center; }
+.hero-cta { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; margin-top: 28px; }
+.btn.cta { background: #fff; color: var(--hero-1); border-color: #fff; min-height: 54px; padding: 0 22px; font-size: 1rem; border-radius: 12px; }
+.btn.cta:hover { background: #eef2ff; }
+.hero-note { color: rgb(255 255 255 / .8); font-size: .92rem; }
+.btn .ico { width: 18px; height: 18px; }
+.preview { border: 1px solid rgb(255 255 255 / .22); border-radius: 18px; padding: 24px; background: rgb(255 255 255 / .04); }
+.preview-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.preview .eyebrow { color: rgb(255 255 255 / .75); font-size: .68rem; }
+.preview-title { font-size: 1.35rem; font-weight: 800; margin-top: 4px; }
+.preview-src { background: rgb(255 255 255 / .08); color: #fff; border-color: rgb(255 255 255 / .35); }
+.preview-map { margin-top: 18px; border: 1px solid rgb(255 255 255 / .2); border-radius: 12px; padding: 22px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+  background-image: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px);
+  background-size: 18px 18px; }
+.pv-group { border: 1px dashed rgb(255 255 255 / .28); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pv-seat { height: 28px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .3); background: rgb(255 255 255 / .08);
+  display: grid; place-items: center; font-size: .8rem; color: rgb(255 255 255 / .85); }
+.pv-seat.free { border-color: var(--mint); background: rgb(110 231 183 / .18); color: var(--mint); }
+.pv-table { grid-column: span 2; height: 36px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .28); background: rgb(255 255 255 / .1);
+  display: grid; place-items: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .66rem; letter-spacing: .16em; font-weight: 700; }
+.preview-foot { display: flex; gap: 18px; margin-top: 16px; font-size: .86rem; color: rgb(255 255 255 / .9); }
+.pv-note { margin-left: auto; color: rgb(255 255 255 / .7); font-size: .8rem; }
+@media (max-width: 900px) { .landing-hero { grid-template-columns: minmax(0, 1fr); padding: 36px 24px; gap: 28px; } }
+@media (max-width: 520px) { .preview { display: none; } }
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 16px; }
+.glance .kpi { background: var(--panel); box-shadow: var(--shadow); padding: 18px 20px; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-top: 16px; }
+.step h3 { font-size: 1.08rem; font-weight: 800; margin: 16px 0 6px; }
+.step p { margin: 0; color: var(--muted); font-size: .93rem; }
+.notice-plain { font-size: .85rem; color: var(--muted); text-align: center; max-width: 760px; margin: 8px auto 0; }
+
+.signin-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); max-width: 1120px; width: 100%; margin: 0 auto; }
+@media (min-width: 900px) { .signin-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); margin-top: 16px; } }
+.signin-hero { flex-direction: column; align-items: stretch; padding: 48px 44px; min-height: 560px; }
+.signin-hero .hero-text { align-self: flex-start; }
+.signin-hero .hero-chip { margin-top: 20px; }
+.signin-art { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 52%; color: rgb(255 255 255 / .5); }
+@media (max-width: 899px) { .signin-hero { display: none; } }
+.signin-card { padding: 44px; }
+.signin-title { font-size: clamp(2rem, 4.2vw, 2.8rem); font-weight: 800; letter-spacing: -.04em; line-height: 1.08; margin: 10px 0 10px; }
+.choices { display: grid; gap: 12px; margin: 26px 0 18px; }
+.choice { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--panel); text-decoration: none; color: inherit; }
+.choice:hover, .choice:focus-visible { border-color: var(--accent-line); background: var(--accent-soft); }
+.choice .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.choice b { font-size: 1.03rem; }
+.choice .grow span { color: var(--muted); font-size: .88rem; }
+.choice > span:last-child { color: var(--accent); }
+.callout.small { padding: 12px 16px; border-radius: 12px; align-items: center; }
+.callout.small p { font-size: .86rem; }
+@media (max-width: 640px) { .signin-card { padding: 24px; } }
+
+/* ---- student views: priority seats ------------------------------------------------------ */
+.view-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); white-space: nowrap; }
+.view-pill .ico { width: 15px; height: 15px; }
+.seat .prio { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--panel); }
+.seat .prio .ico { width: 11px; height: 11px; stroke-width: 2.5; }
+.tag.prio { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); font-weight: 700; }
+.tag.prio .ico { color: var(--accent); }
+.chip.toggle[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.prio-note { font-size: .86rem; color: var(--ink-2); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 12px; padding: 10px 12px; }
+@media (max-width: 560px) { .view-pill .label-wide { display: none; } }
+.landing-hero .display .mint, .signin-hero .display .mint { display: block; }

@@ -115,7 +115,18 @@ def _check(secret: str | None, expected: str) -> bool:
 # ---- pages ---------------------------------------------------------------
 
 @app.get("/", include_in_schema=False)
+def landing_page():
+    return FileResponse(WEB / "landing.html")
+
+
+@app.get("/signin", include_in_schema=False)
+def signin_page():
+    return FileResponse(WEB / "signin.html")
+
+
+@app.get("/app", include_in_schema=False)
 def student_page():
+    """Student seat map. ?view=access opens the accessibility view."""
     return FileResponse(WEB / "index.html")
 
 

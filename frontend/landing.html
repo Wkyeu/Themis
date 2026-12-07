@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Themis — Library seat finder</title>
+  <meta name="description" content="See which library seats are really free, find one that meets your needs, or ask staff to check a seat.">
+  <meta name="theme-color" content="#2f4fd8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/">
+        <span class="brand-mark" data-icon="book"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">free seats</span>
+      </a>
+      <a class="btn primary" href="/signin">Sign in <span data-icon="chevron"></span></a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero landing-hero" aria-labelledby="land-h">
+      <div class="hero-text">
+        <div class="eyebrow"><span data-icon="layers"></span>Library seat finder</div>
+        <h1 id="land-h" class="display">Find a seat that <span class="mint">works for you.</span></h1>
+        <p>See what's free, find a spot that meets your needs, or ask library staff to check a seat.</p>
+        <div class="hero-cta">
+          <a class="btn cta" href="/signin">Get started <span data-icon="chevron"></span></a>
+          <span class="hero-note">No account needed for the demo</span>
+        </div>
+      </div>
+      <div class="preview" aria-hidden="true">
+        <div class="preview-top">
+          <div><div class="eyebrow mono">Seat map preview</div><div class="preview-title">Study zone</div></div>
+          <span class="src preview-src">SIM</span>
+        </div>
+        <div class="preview-map">
+          <div class="pv-group">
+            <span class="pv-seat free">✓</span><span class="pv-seat">•</span>
+            <span class="pv-table">TABLE 01</span>
+            <span class="pv-seat">•</span><span class="pv-seat free">✓</span>
+          </div>
+          <div class="pv-group">
+            <span class="pv-seat">•</span><span class="pv-seat free">✓</span>
+            <span class="pv-table">TABLE 02</span>
+            <span class="pv-seat">•</span><span class="pv-seat">•</span>
+          </div>
+        </div>
+        <div class="preview-foot"><span>✓ Free</span><span>• In use</span><span class="pv-note">Illustrative map</span></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="glance-h">
+      <div class="section-head">
+        <div class="eyebrow">The library, at a glance</div>
+        <h2 id="glance-h">Right now</h2>
+        <p id="glance-src">Loading…</p>
+      </div>
+      <div class="glance" id="glance"></div>
+    </section>
+
+    <section aria-labelledby="how-h">
+      <div class="section-head">
+        <div class="eyebrow">How it works</div>
+        <h2 id="how-h">Seats with only a bag on them aren't free, and they aren't taken either</h2>
+      </div>
+      <div class="steps">
+        <div class="step card">
+          <span class="tile-ico" data-icon="map"></span>
+          <h3>See what's really free</h3>
+          <p>A camera in the study zone tells a person at a seat apart from belongings left on it. Only seat states leave the camera laptop.</p>
+        </div>
+        <div class="step card">
+          <span class="tile-ico" data-icon="person"></span>
+          <h3>Pick what you need</h3>
+          <p>Near the lift, step-free, near an accessible toilet. The accessibility view puts priority seats first. No proof or disclosure needed.</p>
+        </div>
+        <div class="step card">
+          <span class="tile-ico" data-icon="shield"></span>
+          <h3>Staff check, nobody is evicted</h3>
+          <p>A seat holding only belongings for a long time is flagged for staff to check in person. A flag is a prompt, never a verdict.</p>
+        </div>
+      </div>
+    </section>
+
+    <p class="notice-plain">Themis is a student prototype running in a small study zone with consenting participants. It is not deployed in a library. Seats are labelled LIVE, REPLAY or SIM so you always know where their state comes from.</p>
+  </main>
+
+  <script type="module" src="/static/landing.js"></script>
+</body>
+</html>
