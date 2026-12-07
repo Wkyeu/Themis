@@ -1,4 +1,4 @@
-import { STATES, SOURCE_BADGE, ACCESS, displayState, fmtDuration, esc, subscribe, makeClock, storage, deviceId } from "./common.js";
+import { STATES, SOURCE_BADGE, ACCESS, displayState, fmtDuration, esc, subscribe, makeClock, storage, deviceId, isDemo, demoBar, ensureDemo } from "./common.js";
 import { icon, ACCESS_ICON, LANDMARK_ICON } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -48,6 +48,7 @@ const SOURCE_WORDS = { Live: "Live camera", Replay: "Replay footage", Simulated:
 // ---- static decorations ----------------------------------------------------------
 $("brand-mark").innerHTML = icon("book");
 $("switch-view").insertAdjacentHTML("afterbegin", icon("chevronLeft"));
+demoBar(ACCESS_VIEW ? "access" : "student");
 if (ACCESS_VIEW) {
   document.body.classList.add("access-view");
   document.querySelector(".brand-sub").textContent = "accessibility view";
@@ -322,6 +323,8 @@ function seatActions(s) {
     <button class="btn" data-act="checkout">Check out</button></div>`;
   if (hold) return `<div class="sheet-actions"><b>Held for you until ${untilText(hold.until)}.</b> Scan the QR code on the desk when you sit down.</div>`;
   if (s.stale) return "";
+  if (isFree(s) && isDemo()) return `<div class="sheet-actions">This seat is free. In the demo you can check in without scanning the desk's QR code.
+    <button class="btn primary" data-act="demo-checkin">${icon("pin")}Check in here (demo)</button></div>`;
   if (isFree(s)) return `<div class="sheet-actions">This seat is free. When you sit down, scan the QR code on the desk to check in (optional).</div>`;
   const heldNote = s.held ? `Held for another student until ${untilText(s.held_until)}. ` : "";
   const queue = s.waitlist ? `${s.waitlist} waiting. ` : "";
@@ -345,6 +348,11 @@ $("sheet-body").addEventListener("click", async (e) => {
   }
   if (b.dataset.act === "unwish") r = await call(`/api/seats/${sid}/wishlist`, { method: "DELETE" });
   if (b.dataset.act === "checkout") r = await call("/api/checkout", { method: "POST" });
+  if (b.dataset.act === "demo-checkin") {
+    await ensureDemo();                                  // the server forgets demos when it restarts
+    r = await call(`/api/demo/checkin/${sid}`, { method: "POST" });
+    if (r) toast(`Checked in at seat ${labelOf(openSeat)}. You're earning points now.`);
+  }
   if (r) setMe(r); else b.disabled = false;
 });
 

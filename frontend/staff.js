@@ -1,4 +1,4 @@
-import { STATES, SOURCE_BADGE, displayState, fmtDuration, esc, subscribe, makeClock } from "./common.js";
+import { STATES, SOURCE_BADGE, displayState, fmtDuration, esc, subscribe, makeClock, isDemo, demoBar, storage, ensureDemo } from "./common.js";
 import { icon } from "./icons.js";
 import { renderAnalytics } from "./analytics.js";
 
@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 const clock = makeClock();
 let pass = "";
 try { pass = sessionStorage.getItem("themis.staff") || ""; } catch {}
+const DEMO = isDemo();
+if (DEMO) { pass = storage.get("themis.staffToken", "") || pass; demoBar("staff"); }
 let data = null;
 let refreshing = false;
 
@@ -25,6 +27,8 @@ async function signIn(p) {
   if (!r?.ok) { $("login-err").textContent = r?.status === 401 ? "Wrong passcode." : "Server unreachable."; return false; }
   pass = p;
   try { sessionStorage.setItem("themis.staff", p); } catch {}
+  const role = (await r.json().catch(() => ({}))).role;
+  if (role === "demo") showDemoNote();
   return true;
 }
 
@@ -166,7 +170,8 @@ async function refreshCameras() {
   cam.list = await r.json();
   if (!cam.list.some((c) => c.zone === cam.zone)) cam.zone = cam.list[0]?.zone ?? null;
   renderCamTabs();
-  if (!cam.zone) clearFrame("No camera connected. On the detector laptop, add <code>--stream</code> to <code>cv.run</code> in live or replay mode.");
+  if (!cam.zone) clearFrame(DEMO ? "The camera feed isn't shown in the demo."
+    : "No camera connected. On the detector laptop, add <code>--stream</code> to <code>cv.run</code> in live or replay mode.");
 }
 
 async function fetchFrame() {
@@ -251,7 +256,19 @@ function start() {
   setInterval(refreshAnalytics, 15000);
 }
 
+function showDemoNote() {
+  $("qr-link").hidden = true;
+  if (document.getElementById("demo-note")) return;
+  const note = document.createElement("div");
+  note.id = "demo-note";
+  note.className = "callout";
+  note.innerHTML = `${icon("info")}<div><b>Demo staff view</b><p>You can verify, confirm and release
+    <b style="display:inline">simulated</b> seats, and explore analytics. The camera feed and printable check-in QR codes need the real staff passcode.</p></div>`;
+  $("app").prepend(note);
+}
+
 (async () => {
+  if (DEMO) await ensureDemo();                        // the server forgets demos when it restarts
   if (pass && (await signIn(pass))) { showApp(true); start(); }
   else showApp(false);
 })();

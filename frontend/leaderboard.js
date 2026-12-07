@@ -1,9 +1,10 @@
 // Friends-only study leaderboard. Uses the same friendship links as the Friends tab.
-import { esc, storage, deviceId } from "./common.js";
+import { esc, storage, deviceId, demoBar, isDemo } from "./common.js";
 import { icon } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
 const DEVICE = deviceId();
+demoBar(null);
 document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 
 let period = storage.get("themis.boardPeriod", "daily");
@@ -42,6 +43,7 @@ function render() {
   $("pts-status").innerHTML = m.flagged
     ? `${icon("clock")} Points paused: your seat is flagged as possibly unattended. ${m.pending_minutes} min will count if staff confirm you're using it.`
     : m.earning ? `${icon("check")} Earning now. Keep going!`
+    : isDemo() ? `${icon("pin")} Open a free seat on the Seats tab and tap “Check in here (demo)” to start earning.`
     : `${icon("pin")} Scan the QR code on your desk to start earning.`;
 
   const rows = data[period];

@@ -74,6 +74,11 @@
             <span data-icon="chevron"></span>
           </a>
         </div>
+        <button class="choice demo" type="button" id="try-demo">
+          <span class="tile-ico" data-icon="sparkles"></span>
+          <span class="grow"><b>Try the demo</b><span>Explore every feature with sample friends, an active leaderboard and QR-free check-in. Switch between student, accessibility and staff anytime.</span></span>
+          <span data-icon="chevron"></span>
+        </button>
         <div class="callout small"><span data-icon="lock"></span><p>Your choice and any accessibility filters stay on this device. Nothing about you is sent to the server.</p></div>
       </section>
     </div>
@@ -81,11 +86,17 @@
 
   <script type="module">
     import { icon } from "/static/icons.js";
-    import { storage } from "/static/common.js";
+    import { storage, startDemo } from "/static/common.js";
     document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
     // Remember the chosen student view on this device only.
     document.querySelectorAll("[data-view]").forEach((a) =>
       a.addEventListener("click", () => storage.set("themis.view", a.dataset.view)));
+    document.getElementById("try-demo").addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      try { await startDemo(); location.href = "/app?view=standard"; }
+      catch { b.disabled = false; alert("Couldn't start the demo. Is the server running?"); }
+    });
   </script>
 </body>
 </html>

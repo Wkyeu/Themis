@@ -1,11 +1,12 @@
 // Friends and study groups. Friendships are random link codes kept on this device;
 // the phone re-announces them to the server so friends can see each other's seat
 // (only while checked in by QR). Groups live only on this device.
-import { esc, storage, deviceId, fmtDuration } from "./common.js";
+import { esc, storage, deviceId, fmtDuration, demoBar, isDemo } from "./common.js";
 import { icon } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
 const DEVICE = deviceId();
+demoBar(null);
 document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 
 let myName = storage.get("themis.name", "");
@@ -289,6 +290,7 @@ function render() {
   renderShare();
   $("my-status").innerHTML = mySeat
     ? `${icon("pin")} You're checked in at ${esc(seatText(mySeat))}${paused ? " (not shared)" : ""}.`
+    : isDemo() ? `${icon("pin")} You're not checked in. In the demo, open a free seat on the Seats tab and tap “Check in here (demo)”.`
     : `${icon("pin")} You're not checked in. Scan the QR code on your desk so friends can find you.`;
   const accepted = friends.filter((f) => !f.invited || status.get(f.link)?.status !== "pending");
   $("fr-sub").textContent = friends.length

@@ -602,3 +602,22 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
   .card { padding: 18px 16px; }
   .section-head h2 { font-size: 1.45rem; }
 }
+
+/* ---- demo mode ------------------------------------------------------------------------------ */
+.demo-bar { background: #1c2a72; color: #fff; }
+.demo-in { max-width: 1240px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: .84rem; }
+.demo-badge { font-weight: 800; letter-spacing: .12em; font-size: .7rem; padding: 3px 8px; border-radius: 6px; background: var(--mint); color: #0b1020; }
+.demo-text { color: rgb(255 255 255 / .85); margin-right: auto; }
+.demo-views { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgb(255 255 255 / .1); }
+.demo-views a { color: rgb(255 255 255 / .85); text-decoration: none; font-weight: 700; padding: 5px 10px; border-radius: 8px; }
+.demo-views a[aria-current="page"] { background: #fff; color: #1c2a72; }
+.demo-exit { font: inherit; font-weight: 700; color: #fff; background: transparent; border: 1px solid rgb(255 255 255 / .4); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.demo-exit:hover { background: rgb(255 255 255 / .1); }
+.choice.demo { border-style: dashed; border-color: var(--accent-line); }
+@media (max-width: 640px) {
+  .demo-text { display: none; }
+  .demo-in { justify-content: space-between; }
+  .demo-views a { padding: 5px 8px; }
+}
+button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.choice.demo { margin-bottom: 18px; }
