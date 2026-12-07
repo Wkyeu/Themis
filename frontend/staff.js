@@ -289,6 +289,8 @@ function renderThread() {
   } else {
     $("ask-thread").innerHTML = `<p class="empty" id="ask-empty">Ask a question below — e.g. "Which floor has the most seat hogging?"</p>`;
   }
+  // Suggestions start open on an empty chat and fold away once there's a conversation.
+  $("ask-suggest-fold").open = !chat?.messages.length;
   $("ask-thread").scrollTop = $("ask-thread").scrollHeight;
 }
 
@@ -310,6 +312,7 @@ function titleFrom(q) {   // first question becomes the conversation's title
 function renderHistory() {
   const list = chats();
   $("ask-history").hidden = list.length === 0;
+  $("ask-history-count").textContent = list.length;
   $("ask-history-list").innerHTML = list.map((c) =>
     `<button type="button" class="ask-history-item ${chat?.id === c.id ? "current" : ""}" data-chat="${c.id}">
        <span class="ask-history-title">${esc(c.title)}</span>
@@ -319,7 +322,9 @@ function renderHistory() {
 
 $("ask-history-list").addEventListener("click", (e) => {
   const b = e.target.closest("[data-chat]");
-  if (b) openChat(b.dataset.chat);
+  if (!b) return;
+  openChat(b.dataset.chat);
+  $("ask-history").open = false;   // fold the list so the opened chat gets the room
 });
 
 // ---- assistant side panel ------------------------------------------------
@@ -385,6 +390,7 @@ $("ask-form").addEventListener("submit", async (e) => {
   $("ask-input").value = "";
   remember("user", esc(q));
   askBubble("user", esc(q));
+  $("ask-suggest-fold").open = false;
   const thinking = askBubble("bot", '<span class="ask-wait">Checking the state log…</span>');
   try {
     const r = await api("/api/staff/ask", { method: "POST", headers: { "Content-Type": "application/json" },

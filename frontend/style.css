@@ -698,8 +698,21 @@ button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; c
    History / Chat / Suggestions read as distinct sections of one column. */
 .ask-section-label { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
   color: var(--muted); margin: 0 0 6px; }
-.ask-history { padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
-.ask-history-list { display: flex; flex-direction: column; gap: 2px; max-height: 150px; overflow-y: auto; }
+/* History and Suggestions are collapsible (<details>), so they cost one line when folded. */
+.ask-fold { padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
+.ask-fold > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+  margin: 0; border-radius: 6px; }
+.ask-fold > summary::-webkit-details-marker { display: none; }
+.ask-fold > summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; margin-right: 4px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease; }
+.ask-fold[open] > summary { margin-bottom: 6px; }
+.ask-fold[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.ask-fold > summary:hover { color: var(--ink-2); }
+.ask-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask-count { font-weight: 700; letter-spacing: 0; color: var(--muted); background: var(--soft);
+  border-radius: 999px; padding: 0 7px; }
+.ask-history-list { display: flex; flex-direction: column; gap: 2px; max-height: min(180px, 24dvh); overflow-y: auto; }
 .ask-history-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
   font: inherit; font-size: .84rem; background: none; border: none; border-radius: 8px; padding: 7px 10px;
   cursor: pointer; color: var(--ink-2); }
@@ -707,12 +720,14 @@ button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; c
 .ask-history-item.current { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .ask-history-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-history-date { color: var(--muted); font-size: .74rem; flex: none; }
-.ask-section { display: flex; flex-direction: column; min-height: 0; padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
-.ask-suggest { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-section { display: flex; flex-direction: column; padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
+/* One scrollable row of chips instead of a wrapping block. */
+.ask-suggest { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.ask-suggest .chip { flex: none; white-space: nowrap; }
 .chip { font: inherit; font-size: .84rem; color: var(--ink-2); background: var(--soft);
   border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
 .chip:hover { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
-.ask-thread { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 120px; overflow-y: auto;
+.ask-thread { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 220px; overflow-y: auto;
   padding: 4px 2px; }
 .ask-msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; font-size: .92rem; }
 .ask-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }

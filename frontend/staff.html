@@ -152,20 +152,21 @@
       <button class="btn ask-new" id="ask-new" type="button"></button>
       <button class="btn ask-close" id="ask-close" type="button" aria-label="Close panel"></button>
     </div>
-    <div class="ask-history" id="ask-history" hidden>
-      <h3 class="ask-section-label">History</h3>
+    <!-- History and Suggestions fold away so the chat keeps most of the panel. -->
+    <details class="ask-fold ask-history" id="ask-history" hidden>
+      <summary class="ask-section-label">History <span class="ask-count" id="ask-history-count"></span></summary>
       <div class="ask-history-list" id="ask-history-list"></div>
-    </div>
+    </details>
     <div class="ask-section">
       <h3 class="ask-section-label">Chat</h3>
       <div class="ask-thread" id="ask-thread" aria-live="polite">
         <p class="empty" id="ask-empty">Ask a question below — e.g. "Which floor has the most seat hogging?"</p>
       </div>
     </div>
-    <div class="ask-section">
-      <h3 class="ask-section-label">Suggestions</h3>
+    <details class="ask-fold" id="ask-suggest-fold" open>
+      <summary class="ask-section-label">Suggestions</summary>
       <div class="ask-suggest" id="ask-suggest"></div>
-    </div>
+    </details>
     <form class="ask-form" id="ask-form">
       <label class="sr-only" for="ask-input">Question for the analytics assistant</label>
       <input class="input" id="ask-input" type="text" maxlength="500" autocomplete="off"
