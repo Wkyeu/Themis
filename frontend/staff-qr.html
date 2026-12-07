@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Themis — Seat QR codes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+    .qr-card { background: #fff; color: #0f172a; border: 1px solid #d5dce7; border-radius: 16px; padding: 18px; display: grid; gap: 8px; justify-items: center; text-align: center; break-inside: avoid; }
+    .qr-card svg { width: 170px; height: 170px; }
+    .qr-card svg path { fill: #0f172a; }
+    .qr-seat { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+    .qr-zone { font-size: .8rem; color: #64748b; }
+    .qr-note { font-size: .78rem; color: #334155; max-width: 200px; }
+    .qr-prio { font-size: .72rem; font-weight: 700; color: #2f4fd8; border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 999px; padding: 2px 8px; }
+    @media print {
+      .appbar, .no-print { display: none !important; }
+      body { background: #fff; }
+      .wrap { padding: 0; }
+      .qr-grid { grid-template-columns: repeat(3, 1fr); gap: 10mm; }
+    }
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/staff"><span class="brand-mark" data-icon="shield"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">seat QR codes</span></a>
+      <button class="btn primary" onclick="window.print()">Print</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <p class="card-sub no-print" id="qr-msg">Loading…</p>
+    <div class="qr-grid" id="qr-grid"></div>
+  </main>
+  <script type="module">
+    import { icon } from "/static/icons.js";
+    document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+    let pass = "";
+    try { pass = sessionStorage.getItem("themis.staff") || ""; } catch {}
+    const msg = document.getElementById("qr-msg");
+    const r = pass ? await fetch("/api/staff/qr", { headers: { "X-Staff-Passcode": pass } }).catch(() => null) : null;
+    if (!r?.ok) {
+      msg.innerHTML = 'Sign in on the <a href="/staff">staff page</a> first, then come back here.';
+    } else {
+      const seats = await r.json();
+      msg.textContent = `${seats.length} seats. Print and stick one on each desk. The codes only work for their own seat.`;
+      const grid = document.getElementById("qr-grid");
+      for (const s of seats) {
+        const card = document.createElement("div");
+        card.className = "qr-card";
+        const seat = Object.assign(document.createElement("div"), { className: "qr-seat", textContent: `Seat ${s.label}` });
+        const zone = Object.assign(document.createElement("div"), { className: "qr-zone", textContent: s.zone });
+        const qr = document.createElement("div");
+        qr.innerHTML = s.svg;   // server-generated QR SVG
+        const note = Object.assign(document.createElement("div"), { className: "qr-note",
+          textContent: "Optional: scan to check in. Themis may then ask, gently, if a student in need could use this seat." });
+        card.append(seat, zone, qr);
+        if (s.priority) card.append(Object.assign(document.createElement("span"), { className: "qr-prio", textContent: "Priority seat" }));
+        card.append(note);
+        grid.append(card);
+      }
+    }
+  </script>
+</body>
+</html>

@@ -13,6 +13,7 @@ let refreshing = false;
 $("brand-mark").innerHTML = icon("shield");
 $("student-link").insertAdjacentHTML("afterbegin", icon("arrowLeft"));
 $("dl").insertAdjacentHTML("afterbegin", icon("download"));
+$("qr-link").insertAdjacentHTML("afterbegin", icon("grid"));
 $("signout").innerHTML = `${icon("logout")}Sign out`;
 document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 
@@ -55,8 +56,12 @@ const ACTIONS = {
 
 const src = (s) => `<span class="src ${s.source === "Live" && !s.stale ? "live" : ""}">${SOURCE_BADGE[s.source] ?? esc(s.source)}</span>`;
 const pill = (st) => `<span class="state-pill s-${st}">${STATES[st].icon} ${STATES[st].short}</span>`;
-const facts = (s) => s.stale ? "Camera feed offline"
-  : `Person ${s.person ? "detected" : "not detected"} · Belongings ${s.belongings ? "detected" : "not detected"}`;
+const facts = (s) => {
+  const base = s.stale ? "Camera feed offline"
+    : `Person ${s.person ? "detected" : "not detected"} · Belongings ${s.belongings ? "detected" : "not detected"}`;
+  const extra = [s.checked_in && "Checked in", s.held && "Held for a student", s.waitlist && `${s.waitlist} waiting`].filter(Boolean);
+  return extra.length ? `${base} · ${extra.join(" · ")}` : base;
+};
 
 function flagCard(s) {
   const st = displayState(s);

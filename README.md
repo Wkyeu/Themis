@@ -125,6 +125,11 @@ Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye i
 - Humans decide. There is no automatic eviction, and belongings are never treated as proof of misuse.
 - Accessibility preferences stay in the browser (localStorage), with no accounts and no health data stored. Choosing the **accessibility view** needs no proof or disclosure; it only changes how seats are ranked on that device.
 - **Priority seats** (`priority_seat` in `zones/*.json`) come first in the accessibility view. In the standard view they stay visible and tagged, but aren't suggested unless nothing else is free.
+- **Seat check-in, wishlist and gentle swaps** (all optional, anonymous device IDs, in server memory only):
+  - Each desk has a QR code (staff page → *Seat QR codes*). Scanning it checks that device in. The camera still only sees "person present"; the QR is what lets Themis reach the person in that seat.
+  - Students can wishlist up to 3 seats that aren't free. When one frees up it is **held** for the first in line for 5 minutes (accessibility view first, then first come). Holds are shown on the map but nothing is enforced physically; if someone else sits down, the holder goes back to the front of the line.
+  - If a student in the accessibility view wishlists a **priority seat**, no priority seat is free, and the person in it has checked in, that person is asked **once per sitting**: "Could you swap seats?" Saying yes holds the best free non-priority seat for them. Saying no has no consequence, and the requester is never told who declined. Requests are rate-limited per device.
+  - Print the QR codes from the **deployed** site, so they point at its address. `THEMIS_QR_SECRET` signs them; reprint if it changes.
 
 ## Future work (out of scope this week)
 Real library CCTV integration (with permission), booking/reservations, a native app, hardware sensors.
