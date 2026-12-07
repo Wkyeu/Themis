@@ -58,6 +58,11 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 THEMIS_SIMULATE=1 THEMIS_DEMO_REPLAY=recordings/s3_take1.csv .venv/bin/uvicorn backend.main:app --reload
 ```
 
+The staff page's **Ask the data** panel (natural-language questions about occupancy and flags) calls the
+ILMUcode API and is off until you set `THEMIS_LLM_API_KEY`. Optional: `THEMIS_LLM_BASE_URL`,
+`THEMIS_LLM_MODEL`. The model only picks from fixed query tools over the state log — it never writes SQL
+and only ever sees aggregate counts.
+
 ### Detector (laptop)
 Use **Python 3.12** for PyTorch wheels. On WSL2 the webcam isn't reachable, so run live mode from Windows Python. Replay and local modes work anywhere.
 
@@ -71,7 +76,7 @@ python -m cv.run --mode local  --source videos/s3_take1.mp4 --time-scale 60 --sh
 ```
 
 ### Deploy (Render free tier)
-Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`render.yaml`). Set `THEMIS_STAFF_PASSCODE`. Copy the generated `THEMIS_INGEST_TOKEN` to the laptop. The free disk is ephemeral, so download `/api/log.csv` after sessions you want to keep.
+Push to GitHub, go to Render, then **New → Blueprint** and pick this repo (`render.yaml`). Set `THEMIS_STAFF_PASSCODE`. Copy the generated `THEMIS_INGEST_TOKEN` to the laptop. Add `THEMIS_LLM_API_KEY` to enable the staff "Ask the data" assistant. The free disk is ephemeral, so download `/api/log.csv` after sessions you want to keep.
 
 **Always-on demo.** Visitors see activity even when the laptop is off:
 - **REPLAY seats:** the server loops `recordings/s3_take1.csv`, the detector's per-second yes/no output from a real clip (no images). It plays at ×60, holds the end state for 30 s, then restarts; the restart is logged as `replay restart`. When the laptop sends live or replay data, it takes over within a second.
