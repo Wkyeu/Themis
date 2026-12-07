@@ -32,7 +32,13 @@ async function signIn(p) {
   return true;
 }
 
-function showApp(on) { $("login").hidden = on; $("app").hidden = !on; $("app").style.display = on ? "contents" : "none"; }
+function showApp(on) {
+  $("login").hidden = on;
+  $("app").hidden = !on;
+  $("app").style.display = on ? "contents" : "none";
+  $("ask-fab").hidden = !on;   // the assistant launcher belongs to the signed-in dashboard
+  if (!on) setAskPanel(false); // never leave the side panel open without its launcher
+}
 
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -263,6 +269,40 @@ function askBubble(role, html) {
   $("ask-empty")?.remove();
   return el;
 }
+
+// ---- assistant side panel ------------------------------------------------
+// The floating button shows the Themis logo; a small sparkle badge marks it as the AI entry point.
+$("ask-fab-logo").innerHTML = icon("logo");
+$("ask-fab-spark").innerHTML = icon("sparkles");
+$("ask-new").innerHTML = `${icon("plus")}<span class="label-wide">New</span>`;
+$("ask-close").innerHTML = icon("x");
+
+const askPanel = $("ask-panel");
+function setAskPanel(open) {
+  askPanel.classList.toggle("open", open);   // visibility is CSS-driven so the slide animation runs
+  $("ask-fab").setAttribute("aria-expanded", String(open));
+  if (open) $("ask-input").focus();
+}
+$("ask-fab").addEventListener("click", () => setAskPanel(!askPanel.classList.contains("open")));
+$("ask-close").addEventListener("click", () => setAskPanel(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && askPanel.classList.contains("open")) { setAskPanel(false); $("ask-fab").focus(); }
+});
+
+// Starting a new conversation clears the thread; an in-flight request is left to finish on its own bubble.
+$("ask-new").addEventListener("click", () => {
+  $("ask-thread").innerHTML = "";
+  $("ask-input").value = "";
+  $("ask-form").reset();
+  if (!$("ask-empty")) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.id = "ask-empty";
+    p.textContent = "New conversation — ask anything about occupancy, flags and response times.";
+    $("ask-thread").appendChild(p);
+  }
+  $("ask-input").focus();
+});
 
 function askSources(calls) {
   if (!calls?.length) return "";
