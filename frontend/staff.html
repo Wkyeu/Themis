@@ -148,14 +148,23 @@
       <span class="tile-ico" data-icon="sparkles"></span>
       <div class="grow">
         <h2 class="card-title" id="ask-h">Ask the data</h2>
-        <div class="card-sub">Questions about occupancy, flags and response times, answered from the state log.</div>
       </div>
       <button class="btn ask-new" id="ask-new" type="button"></button>
       <button class="btn ask-close" id="ask-close" type="button" aria-label="Close panel"></button>
     </div>
-    <div class="ask-suggest" id="ask-suggest"></div>
-    <div class="ask-thread" id="ask-thread" aria-live="polite">
-      <p class="empty" id="ask-empty">Ask a question below — e.g. "Which floor has the most seat hogging?"</p>
+    <div class="ask-history" id="ask-history" hidden>
+      <h3 class="ask-section-label">History</h3>
+      <div class="ask-history-list" id="ask-history-list"></div>
+    </div>
+    <div class="ask-section">
+      <h3 class="ask-section-label">Chat</h3>
+      <div class="ask-thread" id="ask-thread" aria-live="polite">
+        <p class="empty" id="ask-empty">Ask a question below — e.g. "Which floor has the most seat hogging?"</p>
+      </div>
+    </div>
+    <div class="ask-section">
+      <h3 class="ask-section-label">Suggestions</h3>
+      <div class="ask-suggest" id="ask-suggest"></div>
     </div>
     <form class="ask-form" id="ask-form">
       <label class="sr-only" for="ask-input">Question for the analytics assistant</label>

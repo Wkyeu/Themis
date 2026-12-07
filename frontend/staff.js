@@ -270,6 +270,58 @@ function askBubble(role, html) {
   return el;
 }
 
+// Conversations live on this device (demo-scoped by the storage helper): reloads and
+// navigation keep them, and "New" archives the current chat instead of erasing it.
+const CHATS_KEY = "themis.ask.chats";
+const chats = () => storage.get(CHATS_KEY, []);
+const saveChats = (list) => storage.set(CHATS_KEY, list);
+let chat = null;   // the conversation currently shown: { id, title, started, messages: [{role, html}] }
+
+function renderThread() {
+  $("ask-thread").innerHTML = "";
+  if (chat && chat.messages.length) {
+    chat.messages.forEach((m) => {
+      const el = document.createElement("div");
+      el.className = `ask-msg ${m.role}`;
+      el.innerHTML = m.html;
+      $("ask-thread").appendChild(el);
+    });
+  } else {
+    $("ask-thread").innerHTML = `<p class="empty" id="ask-empty">Ask a question below — e.g. "Which floor has the most seat hogging?"</p>`;
+  }
+  $("ask-thread").scrollTop = $("ask-thread").scrollHeight;
+}
+
+function remember(role, html) {
+  chat.messages.push({ role, html });
+  saveChats(chats().map((c) => (c.id === chat.id ? chat : c)));
+}
+
+function openChat(id) {
+  chat = chats().find((c) => c.id === id) ?? null;
+  renderThread();
+  renderHistory();
+}
+
+function titleFrom(q) {   // first question becomes the conversation's title
+  return q.length > 48 ? q.slice(0, 45) + "…" : q;
+}
+
+function renderHistory() {
+  const list = chats();
+  $("ask-history").hidden = list.length === 0;
+  $("ask-history-list").innerHTML = list.map((c) =>
+    `<button type="button" class="ask-history-item ${chat?.id === c.id ? "current" : ""}" data-chat="${c.id}">
+       <span class="ask-history-title">${esc(c.title)}</span>
+       <span class="ask-history-date">${new Date(c.started).toLocaleDateString()}</span>
+     </button>`).join("");
+}
+
+$("ask-history-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-chat]");
+  if (b) openChat(b.dataset.chat);
+});
+
 // ---- assistant side panel ------------------------------------------------
 // The floating button shows the Themis logo; a small sparkle badge marks it as the AI entry point.
 $("ask-fab-logo").innerHTML = icon("logo");
@@ -289,18 +341,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && askPanel.classList.contains("open")) { setAskPanel(false); $("ask-fab").focus(); }
 });
 
-// Starting a new conversation clears the thread; an in-flight request is left to finish on its own bubble.
+// Starting a new conversation archives the current one in History instead of erasing it.
 $("ask-new").addEventListener("click", () => {
-  $("ask-thread").innerHTML = "";
+  chat = { id: crypto.randomUUID?.() ?? String(Date.now()), title: "New conversation", started: Date.now(), messages: [] };
+  saveChats([chat, ...chats().filter((c) => c.id !== chat.id)]);
+  renderThread();
+  renderHistory();
   $("ask-input").value = "";
   $("ask-form").reset();
-  if (!$("ask-empty")) {
-    const p = document.createElement("p");
-    p.className = "empty";
-    p.id = "ask-empty";
-    p.textContent = "New conversation — ask anything about occupancy, flags and response times.";
-    $("ask-thread").appendChild(p);
-  }
   $("ask-input").focus();
 });
 
@@ -322,17 +370,27 @@ $("ask-form").addEventListener("submit", async (e) => {
   if (askBusy) return;
   const q = $("ask-input").value.trim();
   if (!q) return;
+  if (!chat) {
+    chat = { id: crypto.randomUUID?.() ?? String(Date.now()), title: titleFrom(q), started: Date.now(), messages: [] };
+    saveChats([chat, ...chats()]);
+    renderHistory();
+  } else if (chat.messages.length === 0) {
+    chat.title = titleFrom(q);   // retitles an unused "New conversation" created via the New button
+    saveChats(chats().map((c) => (c.id === chat.id ? chat : c)));
+    renderHistory();
+  }
   askBusy = true;
   $("ask-btn").disabled = true;
   $("ask-input").value = "";
+  remember("user", esc(q));
   askBubble("user", esc(q));
   const thinking = askBubble("bot", '<span class="ask-wait">Checking the state log…</span>');
   try {
     const r = await api("/api/staff/ask", { method: "POST", headers: { "Content-Type": "application/json" },
                                              body: JSON.stringify({ question: q }) });
     const out = await r.json().catch(() => ({}));
-    if (r.status === 403) {
-      thinking.innerHTML = "The assistant needs the real staff passcode (demo access can't use it).";
+    if (r.status === 429) {
+      thinking.innerHTML = esc(out.detail || "Demo limit reached — the assistant answers a limited number of questions per demo.");
     } else if (!r.ok) {
       thinking.innerHTML = esc(out.detail || "The assistant is unavailable right now. Try again in a moment.");
     } else if (!out.ok) {
@@ -343,11 +401,15 @@ $("ask-form").addEventListener("submit", async (e) => {
   } catch {
     thinking.innerHTML = "Could not reach the server.";
   } finally {
+    remember("bot", thinking.innerHTML);
     askBusy = false;
     $("ask-btn").disabled = false;
     $("ask-thread").scrollTop = $("ask-thread").scrollHeight;
   }
 });
+
+// Restore the most recent conversation on load; an empty thread greets a first-time user.
+openChat(chats()[0]?.id);
 
 let started = false;
 const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting: "Reconnecting…", offline: "Offline" };
@@ -373,7 +435,8 @@ function showDemoNote() {
   note.id = "demo-note";
   note.className = "callout";
   note.innerHTML = `${icon("info")}<div><b>Demo staff view</b><p>You can verify, confirm and release
-    <b style="display:inline">simulated</b> seats, and explore analytics. The camera feed and printable check-in QR codes need the real staff passcode.</p></div>`;
+    <b style="display:inline">simulated</b> seats, explore analytics, and try Ask the data
+    (a limited number of questions). The camera feed and printable check-in QR codes need the real staff passcode.</p></div>`;
   $("app").prepend(note);
 }
 

@@ -690,12 +690,26 @@ button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; c
 .ask-panel-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .ask-panel-head .grow { flex: 1; min-width: 0; }
 .ask-new, .ask-close { min-height: 38px; padding: 7px 11px; flex: none; }
-.ask-suggest { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+/* Every panel area gets the same small uppercase label and a divider above it, so
+   History / Chat / Suggestions read as distinct sections of one column. */
+.ask-section-label { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted); margin: 0 0 6px; }
+.ask-history { padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
+.ask-history-list { display: flex; flex-direction: column; gap: 2px; max-height: 150px; overflow-y: auto; }
+.ask-history-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  font: inherit; font-size: .84rem; background: none; border: none; border-radius: 8px; padding: 7px 10px;
+  cursor: pointer; color: var(--ink-2); }
+.ask-history-item:hover { background: var(--soft); }
+.ask-history-item.current { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.ask-history-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-history-date { color: var(--muted); font-size: .74rem; flex: none; }
+.ask-section { display: flex; flex-direction: column; min-height: 0; padding-top: 10px; border-top: 1px solid var(--line); margin: 0 0 12px; }
+.ask-suggest { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { font: inherit; font-size: .84rem; color: var(--ink-2); background: var(--soft);
   border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
 .chip:hover { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
-.ask-thread { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto;
-  padding: 4px 2px; margin-bottom: 14px; }
+.ask-thread { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 120px; overflow-y: auto;
+  padding: 4px 2px; }
 .ask-msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; font-size: .92rem; }
 .ask-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
 .ask-msg.bot { align-self: flex-start; background: var(--soft); border: 1px solid var(--line);
