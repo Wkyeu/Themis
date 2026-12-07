@@ -7,7 +7,8 @@
   They are only ever friends with demo devices, so real students never see them.
 - Demo visitors can check in to any free seat without scanning a QR code.
 - Demo staff access is limited: actions only on simulated seats, no camera
-  frames, and no printable check-in QR codes.
+  frames, no printable check-in QR codes, and a small number of assistant
+  (Ask the data) questions — LLM calls cost money.
 
 Friendship links are derived from the visitor's device ID, so a demo survives
 the server restarting: starting again recreates the same links.
@@ -42,6 +43,7 @@ class Demo:
     _nudge_seen: dict[int, float] = field(default_factory=dict)
     _vacated: set[int] = field(default_factory=set)
     _last_tick: float = 0.0
+    _ask_used: dict[str, int] = field(default_factory=dict)   # demo staff questions, rate-limited (LLM cost)
 
     def is_bot(self, device: str) -> bool:
         return any(device == b[0] for b in BOTS)
@@ -56,6 +58,14 @@ class Demo:
         if token and token.startswith(STAFF_PREFIX) and token[len(STAFF_PREFIX):] in self.visitors:
             return token[len(STAFF_PREFIX):]
         return None
+
+    def ask_used(self, visitor: str) -> int:
+        """Questions this demo visitor has put to the staff assistant. Counted after the LLM
+        actually answers, so retried failures don't burn a demo visitor's allowance."""
+        return self._ask_used.get(visitor, 0)
+
+    def ask_charge(self, visitor: str) -> None:
+        self._ask_used[visitor] = self._ask_used.get(visitor, 0) + 1
 
     # ---- start / end -------------------------------------------------------------------------
     def start(self, hub, visitor: str, name: str, now: float) -> dict:

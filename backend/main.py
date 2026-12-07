@@ -305,10 +305,18 @@ class Ask(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
+DEMO_ASK_LIMIT = 10  # free questions per demo visitor; LLM calls cost money
+
+
 @app.post("/api/staff/ask")
 def staff_ask(body: Ask, request: Request, x_staff_passcode: str | None = Header(None)):
     """Staff analytics assistant: the LLM calls fixed query tools over the state log."""
-    _require_full_staff(x_staff_passcode, request)     # LLM calls cost money; not in the demo
+    role = _require_staff(x_staff_passcode, request)
+    if role == "demo":
+        visitor = request.app.state.hub.tour.staff_visitor(x_staff_passcode)
+        if request.app.state.hub.tour.ask_used(visitor) >= DEMO_ASK_LIMIT:
+            raise HTTPException(429, "demo limit reached: the assistant answers a limited number of "
+                                     "questions per demo. Sign in with the staff passcode to keep asking.")
     if not assistant.configured():
         raise HTTPException(503, "the assistant is not configured on this server (missing THEMIS_LLM_API_KEY)")
     hub, now = hub_of(request), clock()
@@ -321,6 +329,8 @@ def staff_ask(body: Ask, request: Request, x_staff_passcode: str | None = Header
     except Exception as e:
         log.warning("assistant failed: %s", e)
         raise HTTPException(502, "the assistant service could not be reached; try again in a moment")
+    if role == "demo":
+        request.app.state.hub.tour.ask_charge(visitor)
     return out
 
 

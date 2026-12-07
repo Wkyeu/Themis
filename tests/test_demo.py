@@ -70,6 +70,19 @@ def test_demo_staff_is_limited(env):
     assert c.post("/api/staff/login", headers={"X-Staff-Passcode": "demo-staff:someone-else"}).status_code == 401
 
 
+def test_demo_assistant_is_rate_limited(env):
+    c, _, hub = env
+    token = c.post("/api/demo/start", json={}, headers=VISITOR).json()["staff_token"]
+    hdr = {"X-Staff-Passcode": token}
+    body = {"question": "How many seats are in use?"}
+    # without an LLM key the assistant is unavailable, but the demo is allowed to reach it
+    r = c.post("/api/staff/ask", json=body, headers=hdr)
+    assert r.status_code == 503 and "not configured" in r.json()["detail"]
+    # a demo visitor only gets so many charged questions, however
+    hub.tour._ask_used[hub.tour.staff_visitor(token)] = 10_000
+    assert c.post("/api/staff/ask", json=body, headers=hdr).status_code == 429
+
+
 def test_end_removes_sample_friends(env):
     c, _, hub = env
     d = c.post("/api/demo/start", json={}, headers=VISITOR).json()
