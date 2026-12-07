@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Themis — Leaderboard</title>
+  <meta name="theme-color" content="#2f4fd8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a class="brand" href="/app">
+        <span class="brand-mark" data-icon="book"></span>
+        <span class="brand-name">Themis</span><span class="brand-sub">leaderboard</span>
+      </a>
+      <nav class="topnav" aria-label="Sections">
+        <a href="/app">Seats</a><a href="/friends">Friends</a><a href="/leaderboard" aria-current="page">Leaderboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap narrow">
+    <section class="hero points-hero" aria-labelledby="pts-h">
+      <div class="hero-text">
+        <div class="eyebrow"><span data-icon="trophy"></span>Your study points</div>
+        <h1 id="pts-h" class="points-big"><b id="pts-today">0</b> <span>points today</span></h1>
+        <div class="points-row">
+          <span class="hero-chip"><span data-icon="sparkles"></span><span id="pts-week">0 this week</span></span>
+          <span class="hero-chip"><span data-icon="flame"></span><span id="pts-streak">No streak yet</span></span>
+        </div>
+        <p class="points-status" id="pts-status" aria-live="polite">Loading…</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="board-h">
+      <div class="card-head">
+        <span class="tile-ico" data-icon="trophy"></span>
+        <div class="grow">
+          <h2 class="card-title" id="board-h">Friends leaderboard</h2>
+          <div class="card-sub" id="board-sub">You and your Themis friends. Nobody else can see it.</div>
+        </div>
+      </div>
+      <div class="segmented" id="board-tabs" role="tablist" aria-label="Period">
+        <button class="seg" role="tab" data-period="daily" aria-selected="true">Today</button>
+        <button class="seg" role="tab" data-period="weekly" aria-selected="false">This week</button>
+      </div>
+      <ol class="board" id="board"></ol>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <button class="chip toggle" id="board-toggle" aria-pressed="true"></button>
+        <a class="link-btn" href="/friends">Add friends to compete</a>
+      </div>
+    </section>
+
+    <section class="card how-points" aria-labelledby="how-h">
+      <div class="card-head" style="margin-bottom:10px">
+        <span class="tile-ico" data-icon="info"></span>
+        <div class="grow"><h2 class="card-title" id="how-h">How points work</h2></div>
+      </div>
+      <ul>
+        <li><b>1 point for every 5 minutes</b> you're checked in by QR and studying at your seat.</li>
+        <li><b>Streaks:</b> study 30 minutes or more in a day to keep your streak. Each streak day adds a bonus of 2 points × your streak (up to +14).</li>
+        <li><b>No points for hogging.</b> If your seat is flagged because only your belongings are there, points pause. If staff confirm you're using it, the time counts. If staff release the seat, that time is lost and you're checked out.</li>
+        <li>Only daily totals are stored, never where or when you sat. Days run midnight to midnight, and weeks start on Monday.</li>
+      </ul>
+    </section>
+  </main>
+  <script type="module" src="/static/leaderboard.js"></script>
+</body>
+</html>

@@ -502,3 +502,29 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
 .together { align-items: center; margin-top: 0; }
 .suggest { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
 .suggest .chip { text-decoration: none; }
+
+/* ---- leaderboard -------------------------------------------------------------------------- */
+.points-hero { min-height: 0; padding: 32px 36px; }
+.points-big { font-size: clamp(2.2rem, 6vw, 3.4rem); font-weight: 800; letter-spacing: -.04em; margin: 12px 0 14px; line-height: 1; }
+.points-big b { color: var(--mint); }
+.points-big span { font-size: .45em; font-weight: 700; letter-spacing: -.01em; color: rgb(255 255 255 / .85); }
+.points-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.points-row .hero-chip .ico { width: 16px; height: 16px; }
+.points-status { margin: 16px 0 0 !important; font-size: .95rem !important; display: flex; align-items: center; gap: 8px; }
+.points-status .ico { width: 18px; height: 18px; flex: none; }
+.board { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 8px; }
+.board-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); }
+.board-row.me { border-color: var(--accent-line); background: var(--accent-soft); }
+.board-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.board-row .fine-line { margin: 0; }
+.board-row .fine-line .ico { width: 13px; height: 13px; vertical-align: -2px; color: var(--flag); }
+.rank { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem;
+  color: var(--muted); background: var(--soft); flex: none; font-variant-numeric: tabular-nums; }
+.rank.r1 { background: #fff4cc; color: #8a6100; } .rank.r2 { background: #eef1f5; color: #475569; } .rank.r3 { background: #fbe9dc; color: #9a4a12; }
+.you { font-size: .7rem; font-weight: 800; color: var(--accent); background: var(--panel); border: 1px solid var(--accent-line); border-radius: 6px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+.board-bar { display: block; height: 4px; border-radius: 4px; background: var(--soft); margin-top: 6px; overflow: hidden; }
+.board-bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.board-pts { text-align: right; display: grid; line-height: 1.1; }
+.board-pts b { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; }
+.board-pts small { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.how-points ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); font-size: .92rem; }

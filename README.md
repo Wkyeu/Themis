@@ -14,6 +14,7 @@ camera / clip ─► detector (YOLO) ─► per-seat facts: person? belongings? 
                     ├─ /         landing page          /signin  choose a view (no student accounts)
                     ├─ /app      student map: free seats, needs filters, source labels
                     ├─ /friends  friends' seats (while checked in), study groups
+                    ├─ /leaderboard  friends-only daily/weekly study points and streaks
                     │            /app?view=access  accessibility view: priority seats first
                     └─ /staff    staff: flagged seats → verify → confirm / release, camera, analytics
 ```
@@ -135,6 +136,12 @@ Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye i
   - Friendships are **mutual**: you share a one-time invite link or QR, they accept, and you each appear in the other's list. Each friendship is a random code kept on both phones, with a chosen display name and no account.
   - Friends see your **seat only while you're checked in by QR**. *Pause sharing* hides it, and paused looks the same as not checked in. Removing a friend stops sharing both ways. No location history is kept.
   - **Study groups** are saved on your device. They show where members are sitting, and *Find seats together* suggests free seats next to them, or the closest cluster of free seats.
+- **Study points and leaderboards** (`/leaderboard`, friends only):
+  - **1 point per 5 minutes** checked in by QR at your seat. A day with **30+ minutes** keeps your streak, and each streak day adds 2 × streak points (up to +14). There is no daily cap.
+  - **Hogging earns nothing.** While your seat is flagged *Unattended?* or *Staff checking*, points pause. A staff *confirm* credits that time; a staff *release* discards it and ends the check-in.
+  - Daily and weekly boards show **you and your accepted friends only**. You can hide your points from friends' boards. Only per-day totals are stored (`study` table), never seats or times of day.
+  - Time follows the seat's time scale, so a ×60 replay demo earns ×60.
+  - **Limitation:** on Render's free plan the SQLite file resets on every redeploy or restart, so points and streaks reset too. A real deployment needs a persistent disk or a hosted database.
 
 ## Future work (out of scope this week)
 Real library CCTV integration (with permission), booking/reservations, a native app, hardware sensors.
