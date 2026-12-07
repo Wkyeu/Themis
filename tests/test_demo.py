@@ -77,3 +77,63 @@ def test_end_removes_sample_friends(env):
     s = c.post("/api/friends/sync", json={"links": [f["link"] for f in d["friends"]]}, headers=VISITOR).json()
     assert all(f["status"] == "pending" for f in s["friends"])
     assert c.post("/api/staff/login", headers={"X-Staff-Passcode": d["staff_token"]}).status_code == 401
+
+
+def test_bot_seat_stays_occupied_and_swap_hands_it_to_the_visitor(env):
+    c, clock, hub = env
+    c.post("/api/demo/start", json={}, headers=VISITOR)
+    mei = "demo-bot-mei-0001"
+
+    def run(seconds):
+        for _ in range(seconds):
+            clock["t"] += 1
+            hub.tick(clock["t"])
+
+    run(5)
+    seat = hub.alloc.seat_of(mei)
+    assert seat and hub.seats[seat].access.get("priority_seat")          # Mei prefers a priority seat
+    run(120)
+    assert hub.alloc.seat_of(mei) == seat and hub.seats[seat].engine.state == "occupied"   # stays put, stays occupied
+
+    for s in hub.seats.values():                                         # every other priority seat is taken
+        if s.access.get("priority_seat") and s.id != seat and s.kind == "simulated":
+            hub.sim.pin(s.id)
+    run(3)
+    r = c.post(f"/api/seats/{seat}/wishlist", json={"priority": True}, headers=VISITOR).json()
+    assert r["asked"] is True
+    run(12)                                                              # a seat frees up, Mei accepts and moves
+    assert hub.alloc.seat_of(mei) not in (None, seat)
+    run(10)                                                              # her old seat empties -> held for the visitor
+    me = c.get("/api/me", headers=VISITOR).json()
+    assert any(h["seat"] == seat for h in me["holds"])
+
+
+def test_simulated_floor_never_gets_stuck_flagged(env):
+    c, clock, hub = env
+    for _ in range(1800):                                    # half an hour of simulated time
+        clock["t"] += 1
+        hub.tick(clock["t"])
+    sim = [s for s in hub.seats.values() if s.kind == "simulated"]
+    stuck = [s.id for s in sim if s.engine.state == "potentially_unattended"
+             and clock["t"] - s.engine.state_since > hub.SIM_FLAG_TIMEOUT + 5]
+    assert stuck == []
+    assert any(s.engine.state != "potentially_unattended" for s in sim)
+
+
+def test_demo_staff_check_is_left_to_them(env):
+    c, clock, hub = env
+    token = c.post("/api/demo/start", json={}, headers=VISITOR).json()["staff_token"]
+    flagged = None
+    for _ in range(600):
+        clock["t"] += 1
+        hub.tick(clock["t"])
+        flagged = next((s for s in hub.seats.values() if s.kind == "simulated" and s.engine.state == "potentially_unattended"
+                        and s.id not in hub.sim.pinned), None)
+        if flagged:
+            break
+    assert flagged
+    assert c.post(f"/api/staff/{flagged.id}/verify", headers={"X-Staff-Passcode": token}).status_code == 200
+    for _ in range(120):
+        clock["t"] += 1
+        hub.tick(clock["t"])
+    assert flagged.engine.state == "under_verification"     # the simulation didn't release it for them

@@ -52,8 +52,34 @@ class Simulator:
         rng = random.Random(seed)
         self.seats = {sid: SimSeat(rng, now) for sid in seat_ids}
 
+        self.pinned: set[str] = set()   # seats a demo sample friend is sitting at
+
     def facts(self, now: float):
-        return {sid: s.facts(now) for sid, s in self.seats.items()}
+        return {sid: (FACTS["seated"] if sid in self.pinned else s.facts(now)) for sid, s in self.seats.items()}
+
+    def pin(self, seat_id: str) -> None:
+        """A demo sample friend sits here: keep the seat occupied until unpinned."""
+        if seat_id in self.seats:
+            self.pinned.add(seat_id)
+
+    def vacate(self, seat_id: str, now: float, leave_empty: float = 90.0) -> None:
+        """Someone on the simulated floor packs up and leaves."""
+        if seat_id in self.seats and seat_id not in self.pinned:
+            s = self.seats[seat_id]
+            s.phase, s.until = "empty", now + leave_empty
+
+    def owner_returns(self, seat_id: str, now: float) -> None:
+        """The simulated owner of a flagged seat comes back and sits down."""
+        if seat_id in self.seats and seat_id not in self.pinned:
+            s = self.seats[seat_id]
+            s.phase, s.until = "seated", now + s.rng.uniform(40, 120)
+
+    def unpin(self, seat_id: str, now: float, leave_empty: float = 90.0) -> None:
+        """The sample friend left with their things: the seat stays empty for a while."""
+        if seat_id in self.pinned:
+            self.pinned.discard(seat_id)
+            s = self.seats[seat_id]
+            s.phase, s.until = "empty", now + leave_empty
 
     def released(self, seat_id: str, now: float):
         if seat_id in self.seats:

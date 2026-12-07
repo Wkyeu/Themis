@@ -40,6 +40,7 @@ class Demo:
     visitors: set[str] = field(default_factory=set)
     bot_links: dict[str, list[str]] = field(default_factory=dict)     # bot -> links to visitors
     _nudge_seen: dict[int, float] = field(default_factory=dict)
+    _vacated: set[int] = field(default_factory=set)
     _last_tick: float = 0.0
 
     def is_bot(self, device: str) -> bool:
@@ -94,31 +95,60 @@ class Demo:
 
     # ---- keep the sample friends busy ----------------------------------------------------------
     def place_bots(self, hub, now: float) -> None:
+        """Seat each sample friend at a simulated seat and keep that seat occupied while they're there,
+        so the map, the Friends tab and the swap flow always agree."""
+        sim = hub.sim
         views = hub.views()
-        taken = set(hub.alloc.checkins)
+        taken = set(hub.alloc.checkins) | set(hub.alloc.holds)
         for bot, _, wants_priority in BOTS:
-            if hub.alloc.seat_of(bot):
+            here = hub.alloc.seat_of(bot)
+            if here:
+                if sim:
+                    sim.pin(here)
                 continue
-            free_for_bot = [sid for sid, v in views.items()
-                            if sid not in taken and not v["stale"] and v["state"] == "occupied"
-                            and hub.seats[sid].kind == "simulated"]
-            free_for_bot.sort(key=lambda s: (views[s]["priority"] != wants_priority, views[s]["label"]))
-            if free_for_bot:
-                sid = free_for_bot[0]
+            options = [sid for sid, v in views.items()
+                       if sid not in taken and not v["stale"] and hub.seats[sid].kind == "simulated"
+                       and v["state"] in ("available", "occupied")]
+            # their preferred kind of seat first, then a seat someone is already using (no visible jump), then by label
+            options.sort(key=lambda s: (views[s]["priority"] != wants_priority, views[s]["state"] != "occupied", views[s]["label"]))
+            if options:
+                sid = options[0]
                 hub.alloc.checkins[sid] = (bot, now)
                 taken.add(sid)
+                if sim:
+                    sim.pin(sid)
+        if sim:   # seats no sample friend is sitting at any more go back to normal simulation
+            seated = {hub.alloc.seat_of(b) for b, _, _ in BOTS}
+            for sid in list(sim.pinned - seated):
+                sim.unpin(sid, now)
 
     def tick(self, hub, now: float) -> bool:
         changed = False
-        # Bots accept a swap request a few seconds after it arrives.
+        # Bots accept a swap request a few seconds after it arrives. If no other seat is free to move to,
+        # someone on the simulated floor leaves first, so the demo always shows a completed swap.
+        views = hub.views()
         for n in list(hub.alloc.nudges.values()):
             if n.status == "pending" and self.is_bot(n.sitter):
                 first = self._nudge_seen.setdefault(n.id, now)
+                open_seat = any(not v["priority"] and hub.alloc._open(sid, v) for sid, v in views.items())
+                if not open_seat and hub.sim and now - first < 30:
+                    pinned = hub.sim.pinned
+                    spare = [sid for sid, v in views.items()          # only seats simply in use: flagged seats need staff
+                             if not v["priority"] and v["state"] == "occupied" and not v["stale"]
+                             and hub.seats[sid].kind == "simulated" and sid not in pinned
+                             and sid not in hub.alloc.checkins and sid not in hub.alloc.holds]
+                    if spare and n.id not in self._vacated:
+                        hub.sim.vacate(sorted(spare, key=lambda s: views[s]["zone"] != views[n.seat]["zone"])[0], now)
+                        self._vacated.add(n.id)
+                    continue                             # wait until that seat shows as free
                 if now - first >= 4:
                     try:
                         r = hub.alloc.respond(now, n.sitter, n.id, True, hub.views())
                         if r.new_seat:                   # actually move, so the visitor sees the swap happen
                             hub.alloc.checkin(now, n.sitter, r.new_seat, hub.views())
+                            if hub.sim:
+                                hub.sim.pin(r.new_seat)
+                                hub.sim.unpin(n.seat, now)   # old seat empties -> the visitor's wishlist hold kicks in
                         changed = True
                     except ValueError:
                         pass

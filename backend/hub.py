@@ -55,6 +55,7 @@ class Hub:
     friends: Friends = field(default_factory=Friends)
     points: Points | None = None
     tour: Demo | None = None          # demo accounts (bots, demo staff)
+    _sim_checking: set = field(default_factory=set)
     _last_tick: float | None = None
     # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
     frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
@@ -144,6 +145,7 @@ class Hub:
                 s.stale = True
                 changed = True
         if self.sim:
+            changed |= self._resolve_sim_flags(now)
             for sid, (p, b) in self.sim.facts(now).items():
                 seat = self.seats[sid]
                 seat.last_update = now
@@ -167,6 +169,33 @@ class Hub:
                 if tr:
                     self._record(tr, s)
                     changed = True
+        return changed
+
+    SIM_FLAG_TIMEOUT = 120.0      # a simulated flag resolves itself after about this long
+    SIM_CHECK_TIME = 20.0         # simulated staff take this long to check before releasing
+    # (only checks the simulation started: a real or demo staff member's check is left to them)
+
+    def _resolve_sim_flags(self, now: float) -> bool:
+        """Without this, simulated bags left behind stay flagged forever (only staff can clear a flag)
+        and the simulated floor slowly fills with stuck seats. The owner either comes back or a
+        simulated staff member checks and releases the seat; both are logged as Simulated."""
+        changed = False
+        for s in self.seats.values():
+            if s.kind != "simulated" or s.id in self.sim.pinned:
+                continue
+            age = now - s.engine.state_since
+            if s.engine.state == UNATTENDED and age > self.SIM_FLAG_TIMEOUT:
+                if (hash((s.id, int(s.engine.state_since))) % 2) == 0:
+                    self.sim.owner_returns(s.id, now)
+                else:
+                    self._record(s.engine.action(now, "verify"), s)
+                    self._sim_checking.add(s.id)
+                changed = True
+            elif s.engine.state == VERIFYING and s.id in self._sim_checking and age > self.SIM_CHECK_TIME:
+                self._sim_checking.discard(s.id)
+                self._record(s.engine.action(now, "release"), s)
+                self.sim.released(s.id, now)
+                changed = True
         return changed
 
     def views(self) -> dict[str, dict]:
