@@ -8,6 +8,8 @@ Env:
   THEMIS_DEMO_REPLAY     recordings/<clip>.csv: loop real detector output when no laptop is sending
   THEMIS_DEMO_TIME_SCALE time scale for that loop (default 60); THEMIS_DEMO_HOLD seconds to hold the end (default 30)
   THEMIS_DB              SQLite path (default themis.db)
+  THEMIS_LLM_API_KEY     ILMUcode API key for the staff analytics assistant (assistant off without it)
+  THEMIS_LLM_BASE_URL    LLM API base (default https://api.ilmu.ai/v1); THEMIS_LLM_MODEL (default ilmu-glm-5.3)
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response, Streami
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analytics
+from . import analytics, assistant
 from .db import StateLog
 from .friends import Friends
 from .hub import Hub
@@ -105,6 +107,8 @@ async def lifespan(app: FastAPI):
         raise RuntimeError(f"Set {', '.join(missing)} in the Render dashboard before deploying.")
     if missing:
         log.warning("Using development ingest token / staff passcode. Set THEMIS_INGEST_TOKEN and THEMIS_STAFF_PASSCODE before deploying.")
+    if not assistant.configured():
+        log.warning("THEMIS_LLM_API_KEY not set: the staff analytics assistant (/api/staff/ask) will be disabled.")
     app.state.hub = build_hub()
     app.state.report_times = {}
     task = asyncio.create_task(_ticker(app))
@@ -295,6 +299,29 @@ def staff_analytics(request: Request, hours: float = 24, x_staff_passcode: str |
     seats = {s.id: s.zone for s in hub.seats.values()}
     zones = [{"id": z["id"], "name": z["name"]} for z in hub.zones]
     return analytics.compute(rows, seats, zones, start, now)
+
+
+class Ask(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/api/staff/ask")
+def staff_ask(body: Ask, request: Request, x_staff_passcode: str | None = Header(None)):
+    """Staff analytics assistant: the LLM calls fixed query tools over the state log."""
+    _require_full_staff(x_staff_passcode, request)     # LLM calls cost money; not in the demo
+    if not assistant.configured():
+        raise HTTPException(503, "the assistant is not configured on this server (missing THEMIS_LLM_API_KEY)")
+    hub, now = hub_of(request), clock()
+    seats = {s.id: s.zone for s in hub.seats.values()}
+    zones = [{"id": z["id"], "name": z["name"]} for z in hub.zones]
+    try:
+        out = assistant.answer(hub.log.all(), seats, zones, now, body.question)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.warning("assistant failed: %s", e)
+        raise HTTPException(502, "the assistant service could not be reached; try again in a moment")
+    return out
 
 
 # ---- staff camera panel (opt-in: the laptop runs cv.run --stream) -------------
