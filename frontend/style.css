@@ -156,6 +156,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .s-potentially_unattended { --c: var(--flag); --c-bg: var(--flag-bg); --c-line: var(--flag-line); }
 .s-under_verification { --c: var(--check); --c-bg: var(--check-bg); --c-line: var(--check-line); }
 .s-stale { --c: var(--stale); --c-bg: var(--stale-bg); --c-line: var(--stale-line); }
+.s-held { --c: var(--accent); --c-bg: var(--accent-soft); --c-line: var(--accent-line); }
 
 .src { display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700;
   letter-spacing: .06em; font-size: .66rem; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2);
@@ -432,3 +433,24 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
   border-radius: 12px; padding: 10px 12px; }
 @media (max-width: 560px) { .view-pill .label-wide { display: none; } }
 .landing-hero .display .mint, .signin-hero .display .mint { display: block; }
+
+/* ---- your seat: check-in, holds, wishlist, nudges --------------------------------------- */
+.me-card { display: grid; gap: 12px; }
+.me-card[hidden] { display: none; }
+.me-item { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--panel); }
+.me-item .tile-ico { width: 38px; height: 38px; border-radius: 10px; }
+.me-item .grow { flex: 1; min-width: 0; }
+.me-item b { display: block; font-size: .98rem; }
+.me-item p { margin: 2px 0 0; color: var(--ink-2); font-size: .88rem; }
+.me-item .row { margin-top: 10px; }
+.me-item.hold { border-color: var(--free-line); background: var(--free-bg); }
+.me-item.hold .tile-ico { background: var(--panel); color: var(--free); }
+.me-item.nudge { border-color: var(--accent-line); background: var(--accent-soft); }
+.me-item.nudge .tile-ico { background: var(--panel); }
+.wl { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.wl li { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+.wl li .grow { color: var(--ink-2); }
+.link-btn { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 4px 6px; font-size: .85rem; }
+.sheet-actions { border-radius: 14px; background: var(--soft); padding: 14px; font-size: .88rem; color: var(--ink-2); display: grid; gap: 10px; }
+.sheet-actions .btn { width: 100%; }

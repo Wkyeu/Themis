@@ -1,4 +1,4 @@
-import { STATES, SOURCE_BADGE, ACCESS, displayState, fmtDuration, esc, subscribe, makeClock, storage } from "./common.js";
+import { STATES, SOURCE_BADGE, ACCESS, displayState, fmtDuration, esc, subscribe, makeClock, storage, deviceId } from "./common.js";
 import { icon, ACCESS_ICON, LANDMARK_ICON } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +14,33 @@ const VIEW = ["access", "standard"].includes(params.get("view")) ? params.get("v
 storage.set("themis.view", VIEW);
 const ACCESS_VIEW = VIEW === "access";
 let prioOnly = ACCESS_VIEW && storage.get("themis.prioOnly", true);
+
+// ---- this device's check-in, wishlist, holds and nudges (anonymous) ----------------------
+const DEVICE = deviceId();
+let me = { checkin: null, wishlist: [], holds: [], nudge: null, asked: [], relocation: null };
+const api = (path, opts = {}) => fetch(path, {
+  ...opts, headers: { "Content-Type": "application/json", "X-Device": DEVICE, ...(opts.headers || {}) } });
+async function call(path, opts) {
+  const r = await api(path, opts).catch(() => null);
+  const body = await r?.json().catch(() => null);
+  if (!r?.ok) { toast(body?.detail ?? "Couldn't reach Themis. Try again."); return null; }
+  return body;
+}
+async function refreshMe() {
+  const r = await api("/api/me").catch(() => null);
+  if (r?.ok) { setMe(await r.json()); }
+}
+function setMe(m) {
+  const hadHold = new Set(me.holds.map((h) => h.seat));
+  me = m;
+  for (const h of me.holds) if (!hadHold.has(h.seat)) toast(`Seat ${labelOf(h.seat)} is free and held for you.`);
+  render();
+}
+const myHold = (sid) => me.holds.find((h) => h.seat === sid);
+const myWish = (sid) => me.wishlist.find((w) => w.seat === sid);
+const labelOf = (sid) => snap?.seats.find((s) => s.id === sid)?.label ?? sid;
+const untilText = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const minsLeft = (t) => Math.max(0, Math.ceil((t - clock.now()) / 60));
 
 const SEAT_W = 50, SEAT_H = 38; // seat tile size in zone-map units
 const SOURCE_WORDS = { Live: "Live camera", Replay: "Replay footage", Simulated: "Simulated data", Manual: "Reports only" };
@@ -36,7 +63,7 @@ document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(e
 // ---- helpers ------------------------------------------------------------------------
 const matchCount = (s) => [...needs].filter((k) => s.access?.[k]).length;
 const matchesAll = (s) => matchCount(s) === needs.size;
-const isFree = (s) => !s.stale && s.state === "available";
+const isFree = (s) => !s.stale && s.state === "available" && (!s.held || s.heldForMe);
 const isPrio = (s) => !!s.access?.priority_seat;
 // Seats this viewer is looking for: in the accessibility view with "priority only" on, priority seats.
 const wanted = (s) => matchesAll(s) && (!prioOnly || isPrio(s));
@@ -154,7 +181,7 @@ function renderMap() {
 }
 
 function renderLegend() {
-  $("legend").innerHTML = ["available", "occupied", "potentially_unattended", "under_verification", "stale"].map((k) =>
+  $("legend").innerHTML = ["available", "occupied", "potentially_unattended", "under_verification", "held", "stale"].map((k) =>
     `<div class="legend-item s-${k}"><span class="state-ico">${STATES[k].icon}</span>
       <div><b>${STATES[k].short}</b><small>${STATES[k].desc}</small></div></div>`).join("") +
     `<div class="legend-item"><span class="state-ico" style="--c:var(--accent);--c-bg:var(--accent-soft);--c-line:var(--accent-line)">${icon("person")}</span>
@@ -212,6 +239,8 @@ function renderDirectory() {
 // ---- main render ------------------------------------------------------------------------------
 function render() {
   if (!snap) return;
+  for (const s of snap.seats) s.heldForMe = !!myHold(s.id);
+  renderMe();
   if (!snap.zones.some((z) => z.id === zoneId)) zoneId = snap.zones[0]?.id;
   renderHero();
   renderTabs();
@@ -219,6 +248,115 @@ function render() {
   renderBest();
   renderDirectory();
   if (openSeat) showSeat(openSeat, false);
+}
+
+// ---- your seat ---------------------------------------------------------------------------------
+function renderMe() {
+  const items = [];
+  if (me.nudge) {
+    items.push(`<div class="me-item nudge"><span class="tile-ico">${icon("heart")}</span><div class="grow">
+      <b>Could you swap seats?</b>
+      <p>A student who needs this seat's accessibility features (for example, being near the lift) is looking for a seat, and none are free.
+      Would you be willing to move? If you say yes, Themis will hold another free seat for you. Saying no is completely fine. Nobody will know.</p>
+      <div class="row"><button class="btn primary" data-me="nudge-yes">Yes, find me another seat</button>
+      <button class="btn" data-me="nudge-no">No, I'll stay</button></div></div></div>`);
+  }
+  for (const h of me.holds) {
+    const why = h.reason === "relocation" ? "Thank you for moving. " : "From your wishlist. ";
+    items.push(`<div class="me-item hold"><span class="tile-ico">${icon("check")}</span><div class="grow">
+      <b>Seat ${esc(labelOf(h.seat))} is held for you</b>
+      <p>${why}It's kept for you until ${untilText(h.until)} (${minsLeft(h.until)} min). Go there and scan the QR code on the desk to take it.</p>
+      <div class="row"><button class="btn" data-seat="${esc(h.seat)}">${icon("pin")}Show on map</button>
+      <button class="link-btn" data-me="release" data-sid="${esc(h.seat)}">I don't need it</button></div></div></div>`);
+  }
+  if (me.relocation?.status === "no_seat") {
+    items.push(`<div class="me-item"><span class="tile-ico">${icon("heart")}</span><div class="grow">
+      <b>Thank you for offering</b><p>No other seat is free right now, so please stay where you are.</p></div></div>`);
+  }
+  if (me.checkin) {
+    items.push(`<div class="me-item"><span class="tile-ico">${icon("pin")}</span><div class="grow">
+      <b>You're checked in at seat ${esc(labelOf(me.checkin.seat))}</b>
+      <p>Since ${untilText(me.checkin.since)}. This only lets Themis ask you, gently, if someone in need could use your seat.</p>
+      <div class="row"><button class="btn" data-me="checkout">Check out</button></div></div></div>`);
+  }
+  if (me.wishlist.length) {
+    const asked = Object.fromEntries(me.asked.map((a) => [a.seat, a.status]));
+    const rows = me.wishlist.map((w) => {
+      const note = asked[w.seat] === "offered" ? " · the student there has offered to move"
+        : asked[w.seat] === "asked" ? " · we've gently asked the student there" : "";
+      return `<li><span class="grow"><b style="display:inline">${esc(labelOf(w.seat))}</b> · #${w.position} in line${note}</span>
+        <button class="link-btn" data-me="unwish" data-sid="${esc(w.seat)}">Remove</button></li>`;
+    }).join("");
+    items.push(`<div class="me-item"><span class="tile-ico">${icon("bookmark")}</span><div class="grow">
+      <b>Your wishlist</b><p>When one of these seats frees up, it's held for you for a few minutes.</p>
+      <ul class="wl">${rows}</ul></div></div>`);
+  }
+  $("me-card").hidden = !items.length;
+  $("me-body").innerHTML = items.join("");
+}
+
+$("me-body").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-me]");
+  if (!b) return;
+  b.disabled = true;
+  const act = b.dataset.me, sid = b.dataset.sid;
+  let r = null;
+  if (act === "checkout") r = await call("/api/checkout", { method: "POST" });
+  if (act === "unwish" || act === "release") r = await call(`/api/seats/${encodeURIComponent(sid)}/wishlist`, { method: "DELETE" });
+  if (act === "nudge-yes" || act === "nudge-no") {
+    const res = await call(`/api/nudges/${me.nudge.id}`, { method: "POST", body: JSON.stringify({ accept: act === "nudge-yes" }) });
+    if (res) {
+      r = res.me;
+      toast(res.status === "accepted" ? `Thank you! Seat ${labelOf(res.new_seat)} is held for you.`
+        : res.status === "declined" ? "No problem. Enjoy your seat." : "Thanks for offering. No other seat is free right now.");
+    }
+  }
+  if (r) setMe(r);
+  else b.disabled = false;
+});
+
+function seatActions(s) {
+  const mine = me.checkin?.seat === s.id;
+  const hold = myHold(s.id), wish = myWish(s.id);
+  if (mine) return `<div class="sheet-actions">You're checked in at this seat.
+    <button class="btn" data-act="checkout">Check out</button></div>`;
+  if (hold) return `<div class="sheet-actions"><b>Held for you until ${untilText(hold.until)}.</b> Scan the QR code on the desk when you sit down.</div>`;
+  if (s.stale) return "";
+  if (isFree(s)) return `<div class="sheet-actions">This seat is free. When you sit down, scan the QR code on the desk to check in (optional).</div>`;
+  const heldNote = s.held ? `Held for another student until ${untilText(s.held_until)}. ` : "";
+  const queue = s.waitlist ? `${s.waitlist} waiting. ` : "";
+  const nudgeNote = ACCESS_VIEW && isPrio(s)
+    ? " If the student here has checked in and no priority seat is free, Themis may gently ask whether they'd move." : "";
+  if (wish) return `<div class="sheet-actions">${heldNote}On your wishlist · #${wish.position} in line.${nudgeNote}
+    <button class="btn" data-act="unwish">Remove from wishlist</button></div>`;
+  return `<div class="sheet-actions">${heldNote}${queue}Add it to your wishlist. When it frees up, it's held for you for a few minutes.${nudgeNote}
+    <button class="btn primary" data-act="wish">${icon("bookmark")}Add to wishlist</button></div>`;
+}
+
+$("sheet-body").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b || !openSeat) return;
+  b.disabled = true;
+  const sid = encodeURIComponent(openSeat);
+  let r = null;
+  if (b.dataset.act === "wish") {
+    const res = await call(`/api/seats/${sid}/wishlist`, { method: "POST", body: JSON.stringify({ priority: ACCESS_VIEW }) });
+    if (res) { r = res.me; toast(res.asked ? "Added. We've gently asked the student there whether they could move." : "Added to your wishlist."); }
+  }
+  if (b.dataset.act === "unwish") r = await call(`/api/seats/${sid}/wishlist`, { method: "DELETE" });
+  if (b.dataset.act === "checkout") r = await call("/api/checkout", { method: "POST" });
+  if (r) setMe(r); else b.disabled = false;
+});
+
+// Arriving from a desk QR code: /app?checkin=<seat>&k=<code>
+async function handleCheckinLink() {
+  const sid = params.get("checkin"), k = params.get("k");
+  if (!sid || !k) return;
+  const clean = new URL(location.href);
+  clean.searchParams.delete("checkin"); clean.searchParams.delete("k");
+  history.replaceState(null, "", clean);
+  const r = await call(`/api/seats/${encodeURIComponent(sid)}/checkin`, { method: "POST", body: JSON.stringify({ k }) });
+  if (r) { setMe(r); toast(`Checked in at seat ${labelOf(sid)}. Thanks!`); }
 }
 
 // ---- seat sheet ----------------------------------------------------------------------------------
@@ -241,6 +379,7 @@ function showSeat(id, open = true) {
       <dt>Source</dt><dd>${esc(SOURCE_WORDS[s.source] ?? s.source)}</dd>
     </dl>
     <div class="tags">${tags(s) || '<span class="empty">No accessibility details recorded for this seat.</span>'}</div>
+    ${seatActions(s)}
     ${isPrio(s) && !ACCESS_VIEW ? `<div class="prio-note">This is a priority seat. If other seats are free, please leave it for students who need step-free access or other support.</div>` : ""}
     ${canReport ? `<div class="report-box">
       Only belongings here and nobody around for a while? You can ask staff to check. Nobody is moved or penalised automatically.
@@ -276,9 +415,16 @@ document.addEventListener("click", (e) => {
 });
 
 const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting: "Reconnecting…", offline: "Offline" };
-subscribe((s) => { snap = s; clock.sync(s.server_time); render(); },
+let firstSnap = true;
+subscribe((s) => {
+  snap = s; clock.sync(s.server_time); render();
+  if (firstSnap) { firstSnap = false; handleCheckinLink(); }
+  refreshMe();
+},
   (status) => { $("conn").className = `status ${status}`; $("conn-text").textContent = CONN[status]; });
 
 renderNeeds();
 renderLegend();
 setInterval(render, 5000); // refresh "for N min" labels
+refreshMe();
+setInterval(() => { if (!document.hidden) refreshMe(); }, 4000); // holds and nudges for this device
