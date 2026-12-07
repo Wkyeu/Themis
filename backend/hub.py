@@ -14,6 +14,7 @@ from engine import AVAILABLE, EngineConfig, SeatEngine, Transition, VERIFYING, U
 from .allocation import Allocation
 from .db import StateLog
 from .friends import Friends
+from .points import Points
 from .replay import DemoReplay
 from .simulate import Simulator
 
@@ -51,6 +52,8 @@ class Hub:
     demo: DemoReplay | None = None
     alloc: Allocation = field(default_factory=Allocation)
     friends: Friends = field(default_factory=Friends)
+    points: Points | None = None
+    _last_tick: float | None = None
     # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
     frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
 
@@ -146,6 +149,13 @@ class Hub:
                 if tr:
                     self._record(tr, seat)
                     changed = True
+        if self.points:
+            dt = 1.0 if self._last_tick is None else min(max(now - self._last_tick, 0.0), 5.0)
+            for sid, (dev, _) in list(self.alloc.checkins.items()):
+                s = self.seats.get(sid)
+                if s:
+                    self.points.accrue(dev, sid, s.engine.state, s.stale, dt * s.engine.config.time_scale, now)
+        self._last_tick = now
         changed |= self.alloc.tick(now, self.views())
         for s in self.seats.values():
             if s.kind == "manual":
@@ -181,6 +191,17 @@ class Hub:
         return changed
 
     def _record(self, tr: Transition, seat: Seat) -> None:
+        if self.points:
+            flagged = (UNATTENDED, VERIFYING)
+            if tr.reason == "replay restart" or (tr.old == VERIFYING and tr.new == AVAILABLE and tr.reason == "staff"):
+                self.points.forfeit(tr.seat_id)
+                if tr.reason == "staff":
+                    self.alloc.checkins.pop(tr.seat_id, None)   # released by staff: the check-in ends
+            elif tr.old in flagged and tr.new not in flagged:
+                self.points.credit(tr.seat_id, tr.t)        # confirmed in use, or the owner came back
+        self._record_log(tr, seat)
+
+    def _record_log(self, tr: Transition, seat: Seat) -> None:
         self.log.add(tr.seat_id, tr.old, tr.new, tr.t, tr.reason, seat.source)
 
     # ---- broadcasting -------------------------------------------------------

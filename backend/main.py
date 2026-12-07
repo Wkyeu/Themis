@@ -17,6 +17,7 @@ import hmac
 import io
 import logging
 import os
+from datetime import timedelta
 import re
 import hashlib
 import time
@@ -32,6 +33,7 @@ from pydantic import BaseModel, Field
 from . import analytics
 from .db import StateLog
 from .hub import Hub
+from .points import Points
 from .replay import DemoReplay
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +65,8 @@ def build_hub() -> Hub:
     )
     hub.alloc.hold_s = float(os.environ.get("THEMIS_HOLD_S", "300"))
     hub.load(clock())
+    hub.points = Points(os.environ.get("THEMIS_DB", str(ROOT / "themis.db")),
+                        tz_hours=float(os.environ.get("THEMIS_TZ_HOURS", "8")))
     demo = os.environ.get("THEMIS_DEMO_REPLAY")
     if demo:
         path = Path(demo) if Path(demo).is_absolute() else ROOT / demo
@@ -138,6 +142,11 @@ def student_page():
 @app.get("/staff", include_in_schema=False)
 def staff_page():
     return FileResponse(WEB / "staff.html")
+
+
+@app.get("/leaderboard", include_in_schema=False)
+def leaderboard_page():
+    return FileResponse(WEB / "leaderboard.html")
 
 
 @app.get("/friends", include_in_schema=False)
@@ -410,6 +419,7 @@ def nudge_reply(nudge_id: int, body: NudgeReply, request: Request, x_device: str
 class FriendSync(BaseModel):
     name: str = Field("", max_length=60)
     paused: bool = False
+    board: bool = True        # show my points on friends' leaderboards
     links: list[str] = Field(default_factory=list, max_length=60)
 
 
@@ -417,13 +427,42 @@ class FriendSync(BaseModel):
 def friends_sync(body: FriendSync, request: Request, x_device: str | None = Header(None)):
     """The phone re-announces its friendship links and gets back where friends are sitting."""
     dev, hub = _device(x_device), hub_of(request)
-    hub.friends.sync(dev, body.name, body.paused, body.links)
+    hub.friends.sync(dev, body.name, body.paused, body.links, body.board)
 
     def seat_of(device):
         s = hub.alloc.seat_of(device)
         return (s, hub.alloc.checkins[s][1]) if s else None
 
     return {"friends": hub.friends.statuses(dev, seat_of), "me": seat_of(dev) and {"seat": seat_of(dev)[0]}}
+
+
+@app.post("/api/leaderboard")
+def leaderboard(body: FriendSync, request: Request, x_device: str | None = Header(None)):
+    """Friends-only daily and weekly boards. Re-announces friendship links first, like /api/friends/sync."""
+    dev, hub = _device(x_device), hub_of(request)
+    hub.friends.sync(dev, body.name, body.paused, body.links, body.board)
+    now = clock()
+    pts = hub.points
+    today = pts.day_of(now)
+    week_start = today - timedelta(days=today.weekday())
+    people = {dev: hub.friends.clean_name(body.name)}
+    people.update({d: n for d, n in hub.friends.friends_of(dev).items() if hub.friends.on_board.get(d, True)})
+    hist = pts.days(list(people), today - timedelta(days=120))
+
+    def board(start):
+        rows = [{"name": n, "me": d == dev, **Points.score(hist[d], start, today)} for d, n in people.items()]
+        return sorted(rows, key=lambda r: (-r["points"], -r["minutes"], r["name"].lower()))
+
+    seat = hub.alloc.seat_of(dev)
+    state = hub.seats[seat].engine.state if seat else None
+    held = pts.pending.get(seat, (None, 0.0))[1] if seat else 0.0
+    return {
+        "day": today.isoformat(), "week_start": week_start.isoformat(),
+        "daily": board(today), "weekly": board(week_start),
+        "me": {"seat": seat, "earning": bool(seat) and state in ("occupied", "available") and not hub.seats[seat].stale,
+               "flagged": state in ("potentially_unattended", "under_verification"), "pending_minutes": round(held / 60),
+               "total": Points.score(hist[dev], today - timedelta(days=120), today)["points"]},
+    }
 
 
 @app.get("/api/qr")

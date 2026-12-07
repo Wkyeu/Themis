@@ -28,13 +28,14 @@ class Friends:
     members: dict[str, dict[str, str]] = field(default_factory=dict)   # link -> {device: name}
     links_of: dict[str, set[str]] = field(default_factory=dict)        # device -> links
     paused: dict[str, bool] = field(default_factory=dict)              # device -> sharing paused
+    on_board: dict[str, bool] = field(default_factory=dict)            # device -> shows points to friends
 
     @staticmethod
     def clean_name(name: str) -> str:
         name = " ".join((name or "").split())[:MAX_NAME]
         return name or "A friend"
 
-    def sync(self, device: str, name: str, paused: bool, links: list[str]) -> None:
+    def sync(self, device: str, name: str, paused: bool, links: list[str], board: bool = True) -> None:
         links = [l for l in dict.fromkeys(links) if LINK_RE.match(l)][:MAX_LINKS]
         name = self.clean_name(name)
         old = self.links_of.get(device, set())
@@ -50,6 +51,22 @@ class Friends:
                 kept.add(l)
         self.links_of[device] = kept | {l for l in links if device in self.members.get(l, {})}
         self.paused[device] = bool(paused)
+        self.on_board[device] = bool(board)
+
+    def friends_of(self, device: str) -> dict[str, str]:
+        """Accepted friends: other device -> their display name."""
+        out = {}
+        for l in self.links_of.get(device, set()):
+            for d, n in self.members.get(l, {}).items():
+                if d != device:
+                    out[d] = n
+        return out
+
+    def name_of(self, device: str) -> str | None:
+        for l in self.links_of.get(device, set()):
+            if device in self.members.get(l, {}):
+                return self.members[l][device]
+        return None
 
     def statuses(self, device: str, seat_of) -> list[dict]:
         """seat_of(device) -> (seat_id, since) or None, from the check-in records."""

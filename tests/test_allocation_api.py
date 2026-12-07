@@ -95,3 +95,46 @@ def test_qr_endpoint_only_encodes_themis_links(env):
     assert c.get("/api/qr", params={"data": "https://evil.example/x"}).status_code == 400
     r = c.get("/api/qr", params={"data": "http://testserver/friends?invite=abc"})
     assert r.status_code == 200 and r.text.startswith("<svg")
+
+
+def board(c, headers, name, links):
+    return c.post("/api/leaderboard", json={"name": name, "links": links}, headers=headers).json()
+
+
+def test_leaderboard_friends_only_and_release_forfeits_flagged_time(env):
+    c, clock, m = env
+    link = "friendlink-board-000001"
+    board(c, ACC, "Bob", [link])
+    feed(c, clock, 1, True, True)
+    c.post("/api/seats/P1/checkin", json={"k": m.seat_code("P1")}, headers=SITTER)
+    feed(c, clock, 10, True, True)                       # 10 s at x60 = 10 study minutes
+    a = board(c, SITTER, "Alice", [link])
+    me = next(r for r in a["daily"] if r["me"])
+    assert me["minutes"] >= 9 and me["points"] >= 1 and a["me"]["earning"] is True
+    assert [r["name"] for r in a["daily"]] == ["Alice", "Bob"]            # friends only, ranked
+    assert board(c, OTHER, "Mallory", [])["daily"] == [{"name": "Mallory", "me": True, "points": 0, "minutes": 0, "streak": 0}]
+
+    before = me["minutes"]
+    feed(c, clock, 30, False, True)                      # walks away, bag stays -> flagged
+    a = board(c, SITTER, "Alice", [link])
+    assert a["me"]["flagged"] is True and a["me"]["pending_minutes"] > 0
+    hdr = {"X-Staff-Passcode": PASS}
+    c.post("/api/staff/P1/verify", headers=hdr)
+    c.post("/api/staff/P1/release", headers=hdr)        # staff confirm hogging
+    a = board(c, SITTER, "Alice", [link])
+    after = next(r for r in a["daily"] if r["me"])["minutes"]
+    assert after <= before + 21                          # only the 20 min before the flag can count
+    assert a["me"]["seat"] is None                       # check-in ended by the release
+
+
+def test_staff_confirm_credits_flagged_time(env):
+    c, clock, m = env
+    feed(c, clock, 1, True, True)
+    c.post("/api/seats/P1/checkin", json={"k": m.seat_code("P1")}, headers=SITTER)
+    feed(c, clock, 30, False, True)                      # flagged, time held
+    held = board(c, SITTER, "Alice", [])["me"]["pending_minutes"]
+    hdr = {"X-Staff-Passcode": PASS}
+    c.post("/api/staff/P1/verify", headers=hdr)
+    c.post("/api/staff/P1/confirm", headers=hdr)
+    a = board(c, SITTER, "Alice", [])
+    assert held > 0 and a["me"]["pending_minutes"] == 0 and a["daily"][0]["minutes"] >= held
