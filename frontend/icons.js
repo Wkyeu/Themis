@@ -1,5 +1,9 @@
 // Small inline icon set (24x24, stroke-based, after Lucide, ISC licence).
 const P = {
+  // Themis logo: open book, right page highlighted with a check ("a seat that's really free").
+  logo: '<path class="lg-l" d="M2.2 4.6h5.9a3.9 3.9 0 0 1 3.9 3.9v12.3a2.9 2.9 0 0 0-2.9-2.9H2.2z"/>' +
+        '<path class="lg-r" d="M21.8 4.6h-5.9A3.9 3.9 0 0 0 12 8.5v12.3a2.9 2.9 0 0 1 2.9-2.9h6.9z" fill="#8cf0cf"/>' +
+        '<path class="lg-c" d="m14.6 11.7 1.9 1.9 3.4-3.9" stroke="#0f5c4d" stroke-width="2.3"/>',
   book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',

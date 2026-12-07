@@ -46,7 +46,7 @@ const SEAT_W = 50, SEAT_H = 38; // seat tile size in zone-map units
 const SOURCE_WORDS = { Live: "Live camera", Replay: "Replay footage", Simulated: "Simulated data", Manual: "Reports only" };
 
 // ---- static decorations ----------------------------------------------------------
-$("brand-mark").innerHTML = icon("book");
+$("brand-mark").innerHTML = icon("logo");
 $("switch-view").insertAdjacentHTML("afterbegin", icon("chevronLeft"));
 demoBar(ACCESS_VIEW ? "access" : "student");
 if (ACCESS_VIEW) {

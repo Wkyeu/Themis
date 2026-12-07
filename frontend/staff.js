@@ -12,7 +12,7 @@ let data = null;
 let refreshing = false;
 
 // ---- static decorations ----------------------------------------------------------
-$("brand-mark").innerHTML = icon("shield");
+$("brand-mark").innerHTML = icon("logo");
 $("student-link").insertAdjacentHTML("afterbegin", icon("arrowLeft"));
 $("dl").insertAdjacentHTML("afterbegin", icon("download"));
 $("qr-link").insertAdjacentHTML("afterbegin", icon("grid"));
