@@ -72,3 +72,26 @@ def test_staff_qr_codes(env):
     qr = c.get("/api/staff/qr", headers={"X-Staff-Passcode": PASS}).json()
     p1 = next(q for q in qr if q["seat"] == "P1")
     assert p1["url"].endswith(f"/app?checkin=P1&k={m.seat_code('P1')}") and p1["svg"].startswith("<svg")
+
+
+def test_friends_see_each_others_seat_only_while_checked_in(env):
+    c, clock, m = env
+    link = "friendlink-1234567890ab"
+    a = c.post("/api/friends/sync", json={"name": "Alice", "links": [link]}, headers=SITTER).json()
+    assert a["friends"] == [{"link": link, "status": "pending"}]
+    b = c.post("/api/friends/sync", json={"name": "Bob", "links": [link]}, headers=ACC).json()
+    assert b["friends"][0]["name"] == "Alice" and b["friends"][0]["status"] == "away"
+    feed(c, clock, 2, True, True)
+    c.post("/api/seats/P1/checkin", json={"k": m.seat_code("P1")}, headers=SITTER)
+    b = c.post("/api/friends/sync", json={"name": "Bob", "links": [link]}, headers=ACC).json()
+    assert b["friends"][0]["status"] == "seated" and b["friends"][0]["seat"] == "P1"
+    c.post("/api/friends/sync", json={"name": "Alice", "paused": True, "links": [link]}, headers=SITTER)
+    b = c.post("/api/friends/sync", json={"name": "Bob", "links": [link]}, headers=ACC).json()
+    assert b["friends"][0]["status"] == "away"                     # paused looks like away
+
+
+def test_qr_endpoint_only_encodes_themis_links(env):
+    c, _, _ = env
+    assert c.get("/api/qr", params={"data": "https://evil.example/x"}).status_code == 400
+    r = c.get("/api/qr", params={"data": "http://testserver/friends?invite=abc"})
+    assert r.status_code == 200 and r.text.startswith("<svg")

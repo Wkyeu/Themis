@@ -13,6 +13,7 @@ from pathlib import Path
 from engine import AVAILABLE, EngineConfig, SeatEngine, Transition, VERIFYING, UNATTENDED
 from .allocation import Allocation
 from .db import StateLog
+from .friends import Friends
 from .replay import DemoReplay
 from .simulate import Simulator
 
@@ -49,6 +50,7 @@ class Hub:
     sim: Simulator | None = None
     demo: DemoReplay | None = None
     alloc: Allocation = field(default_factory=Allocation)
+    friends: Friends = field(default_factory=Friends)
     # Staff camera panel: latest JPEG per zone, in memory only (never written to disk).
     frames: dict[str, tuple[bytes, float, str]] = field(default_factory=dict)  # zone -> (jpeg, time, source)
 

@@ -140,6 +140,11 @@ def staff_page():
     return FileResponse(WEB / "staff.html")
 
 
+@app.get("/friends", include_in_schema=False)
+def friends_page():
+    return FileResponse(WEB / "friends.html")
+
+
 @app.get("/staff/qr", include_in_schema=False)
 def staff_qr_page():
     return FileResponse(WEB / "staff-qr.html")
@@ -398,6 +403,39 @@ def nudge_reply(nudge_id: int, body: NudgeReply, request: Request, x_device: str
         raise HTTPException(409, str(e))
     hub.broadcast(clock())
     return {"status": n.status, "new_seat": n.new_seat, "me": hub.alloc.me(dev, clock())}
+
+
+# ---- friends (mutual, opt-in; seats shown only while checked in) ---------------------------
+
+class FriendSync(BaseModel):
+    name: str = Field("", max_length=60)
+    paused: bool = False
+    links: list[str] = Field(default_factory=list, max_length=60)
+
+
+@app.post("/api/friends/sync")
+def friends_sync(body: FriendSync, request: Request, x_device: str | None = Header(None)):
+    """The phone re-announces its friendship links and gets back where friends are sitting."""
+    dev, hub = _device(x_device), hub_of(request)
+    hub.friends.sync(dev, body.name, body.paused, body.links)
+
+    def seat_of(device):
+        s = hub.alloc.seat_of(device)
+        return (s, hub.alloc.checkins[s][1]) if s else None
+
+    return {"friends": hub.friends.statuses(dev, seat_of), "me": seat_of(dev) and {"seat": seat_of(dev)[0]}}
+
+
+@app.get("/api/qr")
+def qr_svg(request: Request, data: str):
+    """QR image for Themis links only (friend invites), so this isn't a general QR service."""
+    base = str(request.base_url).rstrip("/")
+    if len(data) > 600 or not data.startswith(base + "/"):
+        raise HTTPException(400, "only Themis links can be turned into QR codes")
+    import qrcode
+    import qrcode.image.svg
+    svg = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, border=2).to_string(encoding="unicode")
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/staff/qr")
