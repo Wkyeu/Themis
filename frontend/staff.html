@@ -89,6 +89,36 @@
         </section>
       </div>
 
+      <section class="card viz-root" id="analytics" aria-labelledby="an-h">
+        <div class="card-head">
+          <span class="tile-ico" data-icon="chart"></span>
+          <div class="grow">
+            <h2 class="card-title" id="an-h">Analytics</h2>
+            <div class="card-sub">Computed from the state log. No extra data is collected.</div>
+          </div>
+        </div>
+        <div class="segmented viz-range" id="viz-range" role="tablist" aria-label="Time range">
+          <button class="seg" role="tab" data-hours="1">Last hour</button>
+          <button class="seg" role="tab" data-hours="6">6 hours</button>
+          <button class="seg" role="tab" data-hours="24">24 hours</button>
+          <button class="seg" role="tab" data-hours="0">All</button>
+        </div>
+        <p class="viz-sources" id="viz-sources"></p>
+        <div class="viz-body" id="viz-body">
+          <div class="kpis" id="viz-kpis"></div>
+          <div class="viz-grid">
+            <div class="viz-panel">
+              <div class="viz-panel-head"><h3>Seats in use over time</h3><button class="btn viz-toggle" data-table="line">Table</button></div>
+              <div id="viz-line" class="viz-chart"></div>
+            </div>
+            <div class="viz-panel">
+              <div class="viz-panel-head"><h3>What happened to flagged seats</h3><button class="btn viz-toggle" data-table="bars">Table</button></div>
+              <div id="viz-bars" class="viz-chart"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="log-h">
         <div class="card-head">
           <span class="tile-ico" data-icon="list"></span>

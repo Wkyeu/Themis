@@ -1,5 +1,6 @@
 import { STATES, SOURCE_BADGE, displayState, fmtDuration, esc, subscribe, makeClock } from "./common.js";
 import { icon } from "./icons.js";
+import { renderAnalytics } from "./analytics.js";
 
 const $ = (id) => document.getElementById(id);
 const clock = makeClock();
@@ -140,6 +141,7 @@ $("cam-tabs").addEventListener("click", (e) => {
 
 function clearFrame(msg) {
   $("cam-img").hidden = true;
+  $("cam-view").classList.add("collapsed");
   if (cam.url) { URL.revokeObjectURL(cam.url); cam.url = null; }
   $("cam-empty").hidden = false;
   $("cam-empty").innerHTML = msg;
@@ -176,6 +178,7 @@ async function fetchFrame() {
     cam.url = url;
     $("cam-img").src = url;
     $("cam-img").hidden = false;
+    $("cam-view").classList.remove("collapsed");
     $("cam-empty").hidden = true;
     const name = cam.list.find((c) => c.zone === cam.zone)?.name ?? cam.zone;
     const kind = replay ? "Replay · recorded footage" : age < 5 ? "Live camera" : "Live camera (delayed)";
@@ -185,6 +188,46 @@ async function fetchFrame() {
   } catch { /* next tick retries */ }
   finally { cam.busy = false; }
 }
+
+// ---- analytics ----------------------------------------------------------------------------
+const viz = { hours: 24, data: null, tables: { line: false, bars: false }, busy: false };
+try { viz.hours = Number(sessionStorage.getItem("themis.viz.hours") ?? 24); } catch {}
+
+function renderRange() {
+  document.querySelectorAll("#viz-range [data-hours]").forEach((b) =>
+    b.setAttribute("aria-selected", String(Number(b.dataset.hours) === viz.hours)));
+}
+$("viz-range").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hours]");
+  if (!b) return;
+  viz.hours = Number(b.dataset.hours);
+  try { sessionStorage.setItem("themis.viz.hours", String(viz.hours)); } catch {}
+  renderRange();
+  refreshAnalytics();
+});
+document.querySelectorAll(".viz-toggle").forEach((b) => b.addEventListener("click", () => {
+  const k = b.dataset.table;
+  viz.tables[k] = !viz.tables[k];
+  b.setAttribute("aria-pressed", String(viz.tables[k]));
+  b.textContent = viz.tables[k] ? "Chart" : "Table";
+  if (viz.data) renderAnalytics($("analytics"), viz.data, viz.tables);
+}));
+
+async function refreshAnalytics() {
+  if (viz.busy || document.hidden) return;
+  viz.busy = true;
+  $("viz-body").classList.add("loading"); // keep the previous render, dimmed, while refetching
+  try {
+    const r = await api(`/api/staff/analytics?hours=${viz.hours}`);
+    if (r.ok) { viz.data = await r.json(); renderAnalytics($("analytics"), viz.data, viz.tables); }
+  } catch { /* keep the previous render */ }
+  finally { viz.busy = false; $("viz-body").classList.remove("loading"); }
+}
+let vizResize;
+new ResizeObserver(() => {
+  clearTimeout(vizResize);
+  vizResize = setTimeout(() => viz.data && renderAnalytics($("analytics"), viz.data, viz.tables), 120);
+}).observe($("viz-body"));
 
 let started = false;
 const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting: "Reconnecting…", offline: "Offline" };
@@ -198,6 +241,9 @@ function start() {
   if (cam.on) refreshCameras(); else clearFrame("Camera hidden. Frames are not fetched while hidden.");
   setInterval(refreshCameras, 5000);
   setInterval(fetchFrame, 1000);
+  renderRange();
+  refreshAnalytics();
+  setInterval(refreshAnalytics, 15000);
 }
 
 (async () => {

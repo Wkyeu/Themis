@@ -286,3 +286,76 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
 .cam-meta .late { color: var(--flag); font-weight: 700; }
 [hidden] { display: none !important; } /* the hidden attribute always wins over component display rules */
 .cam-empty code { white-space: nowrap; }
+
+/* ---- staff analytics ----------------------------------------------------------------
+   Categorical slots validated on these surfaces (white light, #121933 dark):
+   all hard checks pass; light slots 3-5 sit below 3:1, so every chart ships a legend,
+   tooltips and a table view. */
+.viz-root {
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4;
+  --viz-grid: #e8ecf2; --viz-axis: #c3c9d4; --viz-tick: #7a8496;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
+    --viz-grid: #222c4b; --viz-axis: #34406a; --viz-tick: #8f9ab5;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
+  --viz-grid: #222c4b; --viz-axis: #34406a; --viz-tick: #8f9ab5;
+}
+.viz-root { position: relative; }
+.viz-range { max-width: 520px; }
+.viz-sources { font-size: .84rem; color: var(--muted); margin: 12px 0 0; }
+.viz-body { transition: opacity .15s ease; }
+.viz-body.loading { opacity: .55; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 16px; }
+.kpi { padding: 14px 16px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); display: grid; gap: 2px; }
+.kpi-label { font-size: .82rem; font-weight: 700; color: var(--ink-2); }
+.kpi-value { font-size: 1.9rem; font-weight: 800; letter-spacing: -.03em; color: var(--ink); line-height: 1.15; }
+.kpi-sub { font-size: .78rem; color: var(--muted); }
+.viz-grid { display: grid; gap: 16px; margin-top: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) { .viz-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
+.viz-panel { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.viz-panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.viz-panel-head h3 { font-size: .98rem; font-weight: 800; margin-right: auto; }
+.viz-toggle { min-height: 34px; padding: 5px 12px; font-size: .8rem; }
+.viz-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.viz-chart { min-height: 120px; }
+.viz-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz-svg:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.viz-grid line, line.viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.viz-axis { stroke: var(--viz-axis); stroke-width: 1; }
+.viz-tick { fill: var(--viz-tick); font-size: 11px; font-variant-numeric: tabular-nums; }
+.viz-rowlabel { fill: var(--ink-2); font-size: 12px; font-weight: 700; }
+.viz-value { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.viz-endlabel { fill: var(--ink-2); font-size: 11px; font-weight: 600; }
+.viz-cross { stroke: var(--viz-axis); stroke-width: 1; }
+.viz-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.viz-dot { stroke: var(--panel); stroke-width: 2; }
+.viz-seg { cursor: default; transition: opacity .1s ease; }
+.viz-seg:hover, .viz-seg:focus { opacity: .8; outline: none; }
+.viz-line.slot-1 { stroke: var(--series-1); } .viz-line.slot-2 { stroke: var(--series-2); }
+.viz-line.slot-3 { stroke: var(--series-3); } .viz-line.slot-4 { stroke: var(--series-4); }
+.viz-line.slot-5 { stroke: var(--series-5); }
+.viz-dot.slot-1, .viz-seg.slot-1 { fill: var(--series-1); } .viz-dot.slot-2, .viz-seg.slot-2 { fill: var(--series-2); }
+.viz-dot.slot-3, .viz-seg.slot-3 { fill: var(--series-3); } .viz-dot.slot-4, .viz-seg.slot-4 { fill: var(--series-4); }
+.viz-dot.slot-5, .viz-seg.slot-5 { fill: var(--series-5); }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8rem; color: var(--ink-2); margin-bottom: 10px; }
+.viz-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.viz-key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.viz-key.line { width: 14px; height: 2px; border-radius: 1px; }
+.viz-key.slot-1 { background: var(--series-1); } .viz-key.slot-2 { background: var(--series-2); }
+.viz-key.slot-3 { background: var(--series-3); } .viz-key.slot-4 { background: var(--series-4); }
+.viz-key.slot-5 { background: var(--series-5); }
+.viz-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px; font-size: .8rem;
+  box-shadow: 0 8px 24px rgb(15 23 42 / .14); min-width: 140px; }
+.viz-tip-title { color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+.viz-tip-row { display: flex; align-items: center; gap: 8px; }
+.viz-tip-row .viz-key { width: 12px; height: 2px; }
+.viz-tip-row b { font-variant-numeric: tabular-nums; }
+.viz-tip-row span:last-child { color: var(--muted); }
+.viz-table td, .viz-table th { font-variant-numeric: tabular-nums; }
+.cam-view.collapsed { aspect-ratio: auto; min-height: 64px; }
