@@ -239,6 +239,76 @@ new ResizeObserver(() => {
   vizResize = setTimeout(() => viz.data && renderAnalytics($("analytics"), viz.data, viz.tables), 120);
 }).observe($("viz-body"));
 
+// ---- analytics assistant ---------------------------------------------------------------
+const SUGGESTIONS = [
+  "Which floor has the highest number of confirmed unattended-seat incidents?",
+  "What time of day do we experience the most seat hogging?",
+  "Summarise this week's seating trend",
+];
+let askBusy = false;
+const TOOL_NAMES = {
+  flag_outcomes_by_zone: "flag outcomes by zone",
+  unattended_by_hour: "flags by hour of day",
+  staff_response_times: "staff response times",
+  utilisation_by_zone: "utilisation by zone",
+  current_seat_states: "current seat states",
+  recent_state_changes: "recent state changes",
+};
+
+function askBubble(role, html) {
+  const el = document.createElement("div");
+  el.className = `ask-msg ${role}`;
+  el.innerHTML = html;
+  $("ask-thread").appendChild(el);
+  $("ask-empty")?.remove();
+  return el;
+}
+
+function askSources(calls) {
+  if (!calls?.length) return "";
+  const names = calls.map((c) => TOOL_NAMES[c.name] ?? c.name).join(" · ");
+  return `<div class="ask-data">Based on: ${esc(names)}</div>`;
+}
+
+$("ask-suggest").innerHTML = SUGGESTIONS.map((q) =>
+  `<button type="button" class="chip" data-ask="${esc(q)}">${esc(q)}</button>`).join("");
+$("ask-suggest").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ask]");
+  if (b) { $("ask-input").value = b.dataset.ask; $("ask-form").requestSubmit(); }
+});
+
+$("ask-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (askBusy) return;
+  const q = $("ask-input").value.trim();
+  if (!q) return;
+  askBusy = true;
+  $("ask-btn").disabled = true;
+  $("ask-input").value = "";
+  askBubble("user", esc(q));
+  const thinking = askBubble("bot", '<span class="ask-wait">Checking the state log…</span>');
+  try {
+    const r = await api("/api/staff/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                             body: JSON.stringify({ question: q }) });
+    const out = await r.json().catch(() => ({}));
+    if (r.status === 403) {
+      thinking.innerHTML = "The assistant needs the real staff passcode (demo access can't use it).";
+    } else if (!r.ok) {
+      thinking.innerHTML = esc(out.detail || "The assistant is unavailable right now. Try again in a moment.");
+    } else if (!out.ok) {
+      thinking.innerHTML = esc(out.answer || out.detail || "The assistant could not answer that.");
+    } else {
+      thinking.innerHTML = `${esc(out.answer).replace(/\n/g, "<br>")}${askSources(out.tool_calls)}`;
+    }
+  } catch {
+    thinking.innerHTML = "Could not reach the server.";
+  } finally {
+    askBusy = false;
+    $("ask-btn").disabled = false;
+    $("ask-thread").scrollTop = $("ask-thread").scrollHeight;
+  }
+});
+
 let started = false;
 const CONN = { live: "Live updates", polling: "Updating every 3 s", reconnecting: "Reconnecting…", offline: "Offline" };
 function start() {
