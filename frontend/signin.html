@@ -8,13 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header class="appbar">
     <div class="appbar-in">
       <a class="brand" href="/">
-        <span class="brand-mark" data-icon="book"></span>
+        <span class="brand-mark" data-icon="logo"></span>
         <span class="brand-name">Themis</span><span class="brand-sub">free seats</span>
       </a>
       <a class="btn" href="/"><span data-icon="chevronLeft"></span><span class="label-wide">Back to home</span></a>
@@ -36,17 +37,17 @@
           <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" letter-spacing="1.5" fill="currentColor" stroke="none">
             <text x="380" y="36">FIG. 01</text><text x="350" y="278">PROTOTYPE ZONE</text>
           </g>
-          <rect x="40" y="48" width="380" height="200" stroke-width="1.5"/>
-          <path d="M60 85h50v-30M380 55v40h30M90 210v38" stroke-width="1.5"/>
+          <rect class="draw" x="40" y="48" width="380" height="200" stroke-width="1.5"/>
+          <path class="draw" d="M60 85h50v-30M380 55v40h30M90 210v38" stroke-width="1.5"/>
           <path d="M88 210a32 32 0 0 1 32 32" stroke-dasharray="3 3"/>
-          <rect x="150" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
-          <rect x="260" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
+          <rect class="draw" x="150" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
+          <rect class="draw" x="260" y="110" width="70" height="44" rx="6" fill="currentColor" fill-opacity=".12"/>
           <g stroke-width="1.2">
             <rect x="156" y="86" width="24" height="17" rx="4" fill="currentColor" fill-opacity=".25"/><rect x="188" y="86" width="24" height="17" rx="4"/>
             <rect x="266" y="86" width="24" height="17" rx="4" fill="currentColor" fill-opacity=".25"/><rect x="298" y="86" width="24" height="17" rx="4"/>
             <rect x="156" y="161" width="24" height="17" rx="4"/><rect x="188" y="161" width="24" height="17" rx="4"/>
             <rect x="266" y="161" width="24" height="17" rx="4"/><rect x="298" y="161" width="24" height="17" rx="4"/>
-            <path d="m163 94.5 4 4 6-6M273 94.5l4 4 6-6" stroke-width="1.6"/>
+            <path class="tick" d="m163 94.5 4 4 6-6M273 94.5l4 4 6-6" stroke-width="1.6"/>
           </g>
           <path d="M120 132h250" stroke-dasharray="4 4"/>
           <circle cx="370" cy="190" r="13" stroke-width="1.4"/><path d="M370 184v12M364 190h12" stroke-width="1.4"/>
@@ -88,6 +89,16 @@
     import { icon } from "/static/icons.js";
     import { storage, startDemo } from "/static/common.js";
     document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+    // Motion (CSS skips it when the device asks to reduce motion).
+    document.documentElement.classList.add("motion");
+    const stagger = (els, start, step, cls = "anim") => els.forEach((el, i) => {
+      el.classList.add(cls); el.style.setProperty("--d", `${(start + i * step).toFixed(2)}s`);
+    });
+    stagger([document.querySelector(".signin-hero")], 0, 0, "anim-pop");
+    stagger([...document.querySelector(".signin-hero .hero-text").children], 0.15, 0.12);
+    const card = document.querySelector(".signin-card");
+    stagger([...card.children].filter((el) => !el.classList.contains("choices")), 0.1, 0.08);
+    stagger([...card.querySelectorAll(".choice")], 0.3, 0.08);
     // Remember the chosen student view on this device only.
     document.querySelectorAll("[data-view]").forEach((a) =>
       a.addEventListener("click", () => storage.set("themis.view", a.dataset.view)));

@@ -621,3 +621,47 @@ html, body { overflow-x: clip; } /* clip, not hidden: keeps the sticky app bar w
 }
 button.choice { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .choice.demo { margin-bottom: 18px; }
+
+/* ---- motion: landing & sign-in --------------------------------------------------------------
+   Enabled by JS (html.motion) so nothing is ever hidden if scripts fail, and only for people
+   who haven't asked their device to reduce motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .motion .anim { opacity: 0; animation: fade-up .75s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: var(--d, 0s); }
+  .motion .anim-pop { opacity: 0; animation: pop-in .8s cubic-bezier(.2, .9, .3, 1.15) forwards; animation-delay: var(--d, 0s); }
+  .motion .reveal { opacity: 0; transform: translateY(18px);
+    transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); transition-delay: var(--d, 0s); }
+  .motion .reveal.in { opacity: 1; transform: none; }
+
+  /* logo: the check draws itself */
+  .motion .brand-mark .lg-c { stroke-dasharray: 12; stroke-dashoffset: 12; animation: draw .55s .45s ease-out forwards; }
+  .motion .brand-mark .lg-r { animation: page-glow 1.2s .3s ease-out both; }
+
+  /* hero background drifts slowly; preview card floats */
+  .motion .landing-hero, .motion .signin-hero { background-size: 160% 160%; animation: drift 16s ease-in-out infinite alternate; }
+  /* the sign-in panel both pops in and drifts: list both, or the later rule cancels the entrance */
+  .motion .signin-hero.anim-pop { animation: pop-in .8s cubic-bezier(.2, .9, .3, 1.15) both, drift 16s .8s ease-in-out infinite alternate; }
+  .motion .preview { animation: pop-in .8s .35s cubic-bezier(.2, .9, .3, 1.15) both, float 7s 1.2s ease-in-out infinite; }
+  .pv-seat { transition: background-color .6s ease, border-color .6s ease, color .6s ease, transform .6s ease; }
+  .motion .pv-seat.flip { transform: scale(1.08); }
+
+  /* sign-in blueprint draws itself, then the checkmarks pop */
+  .motion .signin-art .draw { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: draw 2.4s .2s ease-in-out forwards; }
+  .motion .signin-art .tick { opacity: 0; animation: fade-in .4s 1.9s ease forwards; }
+
+  .choice { transition: transform .2s ease, border-color .2s ease, background-color .2s ease, box-shadow .2s ease; }
+  .choice:hover { transform: translateX(3px); box-shadow: 0 6px 18px rgb(15 23 42 / .06); }
+  .btn.cta { transition: transform .2s ease, background-color .2s ease; }
+  .btn.cta:hover { transform: translateY(-1px); }
+  .step { transition: transform .25s ease, box-shadow .25s ease; }
+  .step:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgb(15 23 42 / .07); }
+}
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { to { opacity: 1; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes float { 50% { transform: translateY(-6px); } }
+@keyframes drift { from { background-position: 0% 30%; } to { background-position: 100% 70%; } }
+@keyframes page-glow { from { fill: #fff; } to { fill: #8cf0cf; } }
+
+/* The logo looks the same in light and dark mode: blue tile, white book, mint page. */
+.brand-mark { background: #2f4fd8; color: #fff; }
