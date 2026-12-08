@@ -44,6 +44,11 @@ class Demo:
     _vacated: set[int] = field(default_factory=set)
     _last_tick: float = 0.0
     _ask_used: dict[str, int] = field(default_factory=dict)   # demo staff questions, rate-limited (LLM cost)
+    _wish_seen: dict[tuple[str, str], float] = field(default_factory=dict)   # (seat, visitor) -> first seen
+    _away_until: dict[str, float] = field(default_factory=dict)              # bot -> back on the floor at
+    leave_after_s: float = 8.0      # a wishlisted sample friend packs up after this long
+    away_s: float = 60.0            # ...and stays off the floor this long
+    return_after_s: float = 120.0   # Mei returns to a priority seat this long after a swap
 
     def is_bot(self, device: str) -> bool:
         return any(device == b[0] for b in BOTS)
@@ -104,21 +109,46 @@ class Demo:
         hub.alloc.checkout(visitor)
 
     # ---- keep the sample friends busy ----------------------------------------------------------
+    def _leave(self, hub, bot: str, now: float, away_s: float = 0.0) -> None:
+        """A sample friend packs up: their seat empties on the simulated floor."""
+        seat = hub.alloc.seat_of(bot)
+        if seat:
+            hub.alloc.checkout(bot)
+            if hub.sim:
+                hub.sim.unpin(seat, now)
+        if away_s:
+            self._away_until[bot] = now + away_s
+
     def place_bots(self, hub, now: float) -> None:
         """Seat each sample friend at a simulated seat and keep that seat occupied while they're there,
         so the map, the Friends tab and the swap flow always agree."""
         sim = hub.sim
         views = hub.views()
         taken = set(hub.alloc.checkins) | set(hub.alloc.holds)
+
+        def options_for():
+            # never a seat someone has wishlisted, or the bot would sit right back down on it
+            return [sid for sid, v in views.items()
+                    if sid not in taken and not v["stale"] and hub.seats[sid].kind == "simulated"
+                    and v["state"] in ("available", "occupied") and not hub.alloc.queues.get(sid)]
+
         for bot, _, wants_priority in BOTS:
+            if now < self._away_until.get(bot, 0):
+                continue
             here = hub.alloc.seat_of(bot)
             if here:
-                if sim:
-                    sim.pin(here)
-                continue
-            options = [sid for sid, v in views.items()
-                       if sid not in taken and not v["stale"] and hub.seats[sid].kind == "simulated"
-                       and v["state"] in ("available", "occupied")]
+                since = hub.alloc.checkins[here][1]
+                moved_away = wants_priority and not views[here]["priority"]
+                if not (moved_away and now - since >= self.return_after_s
+                        and any(views[s]["priority"] for s in options_for())):
+                    if sim:
+                        sim.pin(here)
+                    continue
+                # Mei swapped earlier: once a priority seat is free again she goes back to one,
+                # so the swap request can be tried again.
+                self._leave(hub, bot, now)
+                taken.discard(here)
+            options = options_for()
             # their preferred kind of seat first, then a seat someone is already using (no visible jump), then by label
             options.sort(key=lambda s: (views[s]["priority"] != wants_priority, views[s]["state"] != "occupied", views[s]["label"]))
             if options:
@@ -162,6 +192,25 @@ class Demo:
                         changed = True
                     except ValueError:
                         pass
+        # A demo visitor wishlisted a sample friend's seat and no swap request covers it (not a priority
+        # seat, not the accessibility view, or a request was already used): the friend packs up after a
+        # few seconds, so the visitor sees the seat free up and get held for them.
+        waiting = set()
+        for seat, q in hub.alloc.queues.items():
+            ci = hub.alloc.checkins.get(seat)
+            if not ci or not self.is_bot(ci[0]):
+                continue
+            if any(n.seat == seat and n.status == "pending" for n in hub.alloc.nudges.values()):
+                continue                                  # the swap flow above handles it
+            for e in q:
+                if e.device in self.visitors:
+                    key = (seat, e.device)
+                    waiting.add(key)
+                    if now - self._wish_seen.setdefault(key, now) >= self.leave_after_s:
+                        self._leave(hub, ci[0], now, self.away_s)
+                        changed = True
+                        break
+        self._wish_seen = {k: t for k, t in self._wish_seen.items() if k in waiting}
         if now - self._last_tick >= 15 and self.visitors:
             self._last_tick = now
             self.place_bots(hub, now)

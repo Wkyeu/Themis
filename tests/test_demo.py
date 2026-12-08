@@ -150,3 +150,44 @@ def test_demo_staff_check_is_left_to_them(env):
         clock["t"] += 1
         hub.tick(clock["t"])
     assert flagged.engine.state == "under_verification"     # the simulation didn't release it for them
+
+
+def _run(clock, hub, seconds):
+    for _ in range(seconds):
+        clock["t"] += 1
+        hub.tick(clock["t"])
+
+
+def test_wishlisting_a_sample_friends_ordinary_seat_frees_it_for_the_visitor(env):
+    c, clock, hub = env
+    c.post("/api/demo/start", json={}, headers=VISITOR)
+    _run(clock, hub, 5)
+    arjun = "demo-bot-arjun-001"                                         # sits at an ordinary seat
+    seat = hub.alloc.seat_of(arjun)
+    assert seat and not hub.seats[seat].access.get("priority_seat")
+    r = c.post(f"/api/seats/{seat}/wishlist", json={"priority": True}, headers=VISITOR)
+    assert r.status_code == 200 and r.json()["asked"] is False          # no swap request for ordinary seats
+    _run(clock, hub, 20)                                                 # he packs up, the seat frees and is held
+    assert hub.alloc.seat_of(arjun) != seat
+    me = c.get("/api/me", headers=VISITOR).json()
+    assert any(h["seat"] == seat for h in me["holds"])
+    _run(clock, hub, 120)                                                # he comes back, but not to the held seat
+    assert hub.alloc.seat_of(arjun) not in (None, seat)
+
+
+def test_mei_returns_to_a_priority_seat_after_a_swap(env):
+    c, clock, hub = env
+    c.post("/api/demo/start", json={}, headers=VISITOR)
+    mei = "demo-bot-mei-0001"
+    _run(clock, hub, 5)
+    plain = next(s.id for s in hub.seats.values() if s.kind == "simulated"
+                 and not s.access.get("priority_seat") and s.id not in hub.alloc.checkins)
+    old = hub.alloc.seat_of(mei)
+    hub.alloc.checkin(clock["t"], mei, plain, hub.views())               # as if she had accepted a swap
+    hub.sim.unpin(old, clock["t"])
+    hub.sim.pin(plain)
+    _run(clock, hub, 60)
+    assert hub.alloc.seat_of(mei) == plain                               # stays a while after moving
+    _run(clock, hub, 200)                                                # then goes back once one is free
+    now_at = hub.alloc.seat_of(mei)
+    assert now_at and hub.seats[now_at].access.get("priority_seat")
