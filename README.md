@@ -150,6 +150,7 @@ Dataset: CEPDOF (Challenging Events for Person Detection from Overhead Fisheye i
 - **Demo accounts** (*Sign in → Try the demo*), for judges and first-time visitors:
   - A separate demo identity on the device: starting or exiting a demo never touches real friends, points or check-ins, and *Exit demo* wipes the demo data.
   - Three sample friends (Mei, Arjun, Sofia) are bots. They check in at **simulated** seats, earn points, and accept a swap request after a few seconds. They're only ever friends with demo visitors, so real students never see them.
+  - **One simulated seat always has a bag left on it** while a demo runs, so visitors can try the staff check. It is flagged by the normal engine rules (after the sped-up timer), waits until staff verify and release or confirm it, and about 45 s later a bag is left at another ordinary (non-priority) seat. REPLAY and LIVE seats are never staged.
   - Demo visitors can check in to a free seat without a QR code, which starts their points. A demo bar on every page switches between Student, Accessibility and Staff.
   - **Demo staff access is limited:** verify, confirm and release work on simulated seats only, analytics are visible, and the camera feed and printable check-in QR codes need the real staff passcode.
 

@@ -126,6 +126,8 @@ class Hub:
         self._record(tr, seat)
         if action == "release" and self.sim:
             self.sim.released(seat_id, now)
+        elif action == "confirm" and self.sim and seat_id == self.sim.staged:
+            self.sim.unstage(now, owner_back=True)   # staff found the owner: they sit back down
         return tr
 
     def tick(self, now: float) -> bool:
@@ -181,8 +183,8 @@ class Hub:
         simulated staff member checks and releases the seat; both are logged as Simulated."""
         changed = False
         for s in self.seats.values():
-            if s.kind != "simulated" or s.id in self.sim.pinned:
-                continue
+            if s.kind != "simulated" or s.id in self.sim.pinned or s.id == self.sim.staged:
+                continue                      # the demo's staged seat waits for a staff member
             age = now - s.engine.state_since
             if s.engine.state == UNATTENDED and age > self.SIM_FLAG_TIMEOUT:
                 if (hash((s.id, int(s.engine.state_since))) % 2) == 0:

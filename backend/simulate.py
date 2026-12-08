@@ -53,6 +53,9 @@ class Simulator:
         self.seats = {sid: SimSeat(rng, now) for sid in seat_ids}
 
         self.pinned: set[str] = set()   # seats a demo sample friend is sitting at
+        # Demo only: one seat where someone has left a bag and walked off. It is flagged by the
+        # normal engine rules and then waits for a (demo) staff member to check it.
+        self.staged: str | None = None
 
     def facts(self, now: float):
         return {sid: (FACTS["seated"] if sid in self.pinned else s.facts(now)) for sid, s in self.seats.items()}
@@ -81,6 +84,21 @@ class Simulator:
             s = self.seats[seat_id]
             s.phase, s.until = "empty", now + leave_empty
 
+    def stage(self, seat_id: str) -> None:
+        """Demo: the person at this seat walks off and leaves their bag until staff check it."""
+        if seat_id in self.seats and seat_id not in self.pinned:
+            s = self.seats[seat_id]
+            s.phase, s.until = "away_bag", float("inf")
+            self.staged = seat_id
+
+    def unstage(self, now: float, owner_back: bool = False) -> None:
+        """Staff dealt with the staged seat (or the demo ended): back to normal simulation."""
+        sid, self.staged = self.staged, None
+        if sid and owner_back:
+            self.owner_returns(sid, now)
+
     def released(self, seat_id: str, now: float):
+        if seat_id == self.staged:
+            self.staged = None
         if seat_id in self.seats:
             self.seats[seat_id].released(now)

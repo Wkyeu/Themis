@@ -49,6 +49,10 @@ class Demo:
     leave_after_s: float = 8.0      # a wishlisted sample friend packs up after this long
     away_s: float = 60.0            # ...and stays off the floor this long
     return_after_s: float = 120.0   # Mei returns to a priority seat this long after a swap
+    restage_after_s: float = 45.0   # after staff deal with the staged seat, leave a new bag this much later
+    _staged_done: float = float("-inf")
+    _had_staged: str | None = None
+    _last_staged: str | None = None
 
     def is_bot(self, device: str) -> bool:
         return any(device == b[0] for b in BOTS)
@@ -147,7 +151,8 @@ class Demo:
             # never a seat someone has wishlisted, or the bot would sit right back down on it
             return [sid for sid, v in views.items()
                     if sid not in taken and not v["stale"] and hub.seats[sid].kind == "simulated"
-                    and v["state"] in ("available", "occupied") and not hub.alloc.queues.get(sid)]
+                    and v["state"] in ("available", "occupied") and not hub.alloc.queues.get(sid)
+                    and sid != (sim.staged if sim else None)]
 
         for bot, _, wants_priority in BOTS:
             if now < self._away_until.get(bot, 0):
@@ -193,6 +198,7 @@ class Demo:
                     spare = [sid for sid, v in views.items()          # only seats simply in use: flagged seats need staff
                              if not v["priority"] and v["state"] == "occupied" and not v["stale"]
                              and hub.seats[sid].kind == "simulated" and sid not in pinned
+                             and sid != hub.sim.staged
                              and sid not in hub.alloc.checkins and sid not in hub.alloc.holds]
                     if spare and n.id not in self._vacated:
                         hub.sim.vacate(sorted(spare, key=lambda s: views[s]["zone"] != views[n.seat]["zone"])[0], now)
@@ -228,7 +234,41 @@ class Demo:
                         changed = True
                         break
         self._wish_seen = {k: t for k, t in self._wish_seen.items() if k in waiting}
+        changed |= self._keep_one_staged(hub, now)
         if now - self._last_tick >= 15 and self.visitors:
             self._last_tick = now
             self.place_bots(hub, now)
         return changed
+
+    def _keep_one_staged(self, hub, now: float) -> bool:
+        """While a demo runs, one ordinary simulated seat always has a bag left on it with nobody
+        there, so visitors can try the staff check. It goes through the normal engine rules (flagged
+        after the sped-up timer) and waits until a staff member verifies and releases or confirms it.
+        Then, after a short pause, a bag is left at another seat."""
+        sim = hub.sim
+        if not sim:
+            return False
+        if not self.visitors:
+            if sim.staged:                       # nobody is demoing: back to the normal simulated floor
+                sim.unstage(now)
+                return True
+            return False
+        if sim.staged:
+            self._had_staged = sim.staged
+            return False
+        if self._had_staged:                     # staff just released or confirmed it: pause first
+            self._last_staged, self._had_staged, self._staged_done = self._had_staged, None, now
+        if now - self._staged_done < self.restage_after_s:
+            return False
+        views = hub.views()
+        options = [sid for sid, v in views.items()
+                   if hub.seats[sid].kind == "simulated" and not v["priority"] and not v["stale"]
+                   and v["state"] in ("available", "occupied") and sid not in sim.pinned
+                   and sid not in hub.alloc.checkins and sid not in hub.alloc.holds
+                   and not hub.alloc.queues.get(sid)]
+        if not options:
+            return False
+        # a different seat from last time; someone sitting there walks off, else an empty seat; by label
+        options.sort(key=lambda s: (s == self._last_staged, views[s]["state"] != "occupied", views[s]["label"]))
+        sim.stage(options[0])
+        return True

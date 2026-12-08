@@ -233,3 +233,47 @@ def test_every_new_demo_starts_with_sample_friends_seated(env):
     all_seated()
     _run(clock, hub, 30)
     all_seated()
+
+
+def test_demo_always_has_one_seat_waiting_for_a_staff_check(env):
+    c, clock, hub = env
+    token = c.post("/api/demo/start", json={}, headers=VISITOR).json()["staff_token"]
+    staff = {"X-Staff-Passcode": token}
+    _run(clock, hub, 40)                                   # bag left, flagged after the sped-up timer
+    first = hub.sim.staged
+    assert first and not hub.seats[first].access.get("priority_seat")
+    assert hub.seats[first].engine.state == "potentially_unattended"
+    _run(clock, hub, 600)                                  # the simulation doesn't resolve it on its own
+    assert hub.sim.staged == first and hub.seats[first].engine.state == "potentially_unattended"
+    assert first not in {hub.alloc.seat_of(b) for b in ("demo-bot-mei-0001", "demo-bot-arjun-001", "demo-bot-sofia-001")}
+
+    assert c.post(f"/api/staff/{first}/verify", headers=staff).status_code == 200
+    _run(clock, hub, 60)
+    assert hub.seats[first].engine.state == "under_verification"   # left for the visitor to finish
+    assert c.post(f"/api/staff/{first}/release", headers=staff).status_code == 200
+    assert hub.sim.staged is None
+    _run(clock, hub, 30)
+    assert hub.sim.staged is None                          # a short pause first
+    _run(clock, hub, 60)
+    second = hub.sim.staged
+    assert second and second != first                     # then a bag is left at another seat
+    assert hub.seats[second].engine.state == "potentially_unattended"
+
+    # confirming (the owner was there) also counts as dealt with
+    c.post(f"/api/staff/{second}/verify", headers=staff)
+    c.post(f"/api/staff/{second}/confirm", headers=staff)
+    assert hub.sim.staged is None
+    _run(clock, hub, 10)
+    assert hub.seats[second].engine.state == "occupied"
+
+
+def test_no_staged_seat_without_demo_visitors(env):
+    c, clock, hub = env
+    _run(clock, hub, 60)
+    assert hub.sim.staged is None
+    c.post("/api/demo/start", json={}, headers=VISITOR)
+    _run(clock, hub, 5)
+    assert hub.sim.staged
+    c.post("/api/demo/end", headers=VISITOR)
+    _run(clock, hub, 2)
+    assert hub.sim.staged is None
