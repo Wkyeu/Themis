@@ -191,3 +191,45 @@ def test_mei_returns_to_a_priority_seat_after_a_swap(env):
     _run(clock, hub, 200)                                                # then goes back once one is free
     now_at = hub.alloc.seat_of(mei)
     assert now_at and hub.seats[now_at].access.get("priority_seat")
+
+
+def test_every_new_demo_starts_with_sample_friends_seated(env):
+    """Exit and restart several times: leftovers from an earlier demo never block the next one."""
+    c, clock, hub = env
+    from backend.demo import BOTS
+    mei = "demo-bot-mei-0001"
+    v1, v2, v3 = ({"X-Device": f"demo-visitor-000{i}"} for i in (1, 2, 3))
+
+    def all_seated():
+        seats = {b: hub.alloc.seat_of(b) for b, _, _ in BOTS}
+        assert all(seats.values()), seats
+        assert hub.seats[seats[mei]].access.get("priority_seat"), seats
+
+    # Demo 1: the accessibility visitor asks Mei to swap; she moves to an ordinary seat.
+    c.post("/api/demo/start", json={}, headers=v1)
+    _run(clock, hub, 5)
+    seat = hub.alloc.seat_of(mei)
+    for s in hub.seats.values():
+        if s.access.get("priority_seat") and s.id != seat and s.kind == "simulated":
+            hub.sim.pin(s.id)
+    _run(clock, hub, 3)
+    assert c.post(f"/api/seats/{seat}/wishlist", json={"priority": True}, headers=v1).json()["asked"] is True
+    _run(clock, hub, 25)
+    assert not hub.seats[hub.alloc.seat_of(mei)].access.get("priority_seat")
+    c.post("/api/demo/end", headers=v1)
+    assert not any(h.device == v1["X-Device"] for h in hub.alloc.holds.values())
+
+    # Demo 2 straight away: Mei is back on a priority seat and checked in.
+    c.post("/api/demo/start", json={}, headers=v2)
+    all_seated()
+    arjun = "demo-bot-arjun-001"
+    c.post(f"/api/seats/{hub.alloc.seat_of(arjun)}/wishlist", json={"priority": False}, headers=v2)
+    _run(clock, hub, 15)                                                 # Arjun packs up for a while
+    assert hub.alloc.seat_of(arjun) is None
+    c.post("/api/demo/end", headers=v2)
+
+    # Demo 3 straight away: everyone is seated again.
+    c.post("/api/demo/start", json={}, headers=v3)
+    all_seated()
+    _run(clock, hub, 30)
+    all_seated()

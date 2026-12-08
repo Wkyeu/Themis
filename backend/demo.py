@@ -74,6 +74,8 @@ class Demo:
 
     # ---- start / end -------------------------------------------------------------------------
     def start(self, hub, visitor: str, name: str, now: float) -> dict:
+        # Pages call this on every load to keep the demo alive, so only a new visitor resets the scene.
+        fresh = visitor not in self.visitors
         self.visitors.add(visitor)
         friends = []
         for bot, bot_name, _ in BOTS:
@@ -94,7 +96,7 @@ class Demo:
                 for ago, sec in enumerate(VISITOR_HISTORY):
                     hub.points.add(visitor, sec, now - ago * 86400)
             hub.points.flush(now)
-        self.place_bots(hub, now)
+        self.place_bots(hub, now, fresh=fresh)
         return {"friends": friends, "staff_token": self.staff_token(visitor), "name": name}
 
     def end(self, hub, visitor: str) -> None:
@@ -106,7 +108,19 @@ class Demo:
                 links.remove(l)
                 hub.friends.sync(bot, bot_name, False, links, True, max_links=10_000)
         hub.friends.sync(visitor, "", False, [], False)
-        hub.alloc.checkout(visitor)
+        # Clear everything this demo identity left on the floor: the next demo gets a new identity,
+        # so leftover holds would otherwise block seats (e.g. keep Mei from her priority seat).
+        a = hub.alloc
+        a.checkout(visitor)
+        for sid in list(a.queues):
+            a.unwish(visitor, sid)
+        for sid, h in list(a.holds.items()):
+            if h.device == visitor:
+                del a.holds[sid]
+        for n in a.nudges.values():
+            if n.requester == visitor and n.status == "pending":
+                n.status = "expired"
+        self._wish_seen = {k: t for k, t in self._wish_seen.items() if k[1] != visitor}
 
     # ---- keep the sample friends busy ----------------------------------------------------------
     def _leave(self, hub, bot: str, now: float, away_s: float = 0.0) -> None:
@@ -119,10 +133,13 @@ class Demo:
         if away_s:
             self._away_until[bot] = now + away_s
 
-    def place_bots(self, hub, now: float) -> None:
+    def place_bots(self, hub, now: float, fresh: bool = False) -> None:
         """Seat each sample friend at a simulated seat and keep that seat occupied while they're there,
-        so the map, the Friends tab and the swap flow always agree."""
+        so the map, the Friends tab and the swap flow always agree. `fresh` (a new demo visitor) seats
+        everyone straight away and puts Mei back on a priority seat, so every demo starts the same."""
         sim = hub.sim
+        if fresh:
+            self._away_until.clear()
         views = hub.views()
         taken = set(hub.alloc.checkins) | set(hub.alloc.holds)
 
@@ -139,7 +156,7 @@ class Demo:
             if here:
                 since = hub.alloc.checkins[here][1]
                 moved_away = wants_priority and not views[here]["priority"]
-                if not (moved_away and now - since >= self.return_after_s
+                if not (moved_away and (fresh or now - since >= self.return_after_s)
                         and any(views[s]["priority"] for s in options_for())):
                     if sim:
                         sim.pin(here)
